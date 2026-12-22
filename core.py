@@ -89,6 +89,31 @@ def lookup(plate, token):
         return details(json.load(r))
 
 
+def lookup_placafipe(plate, token):
+    req = urllib.request.Request(
+        "https://api.placafipe.com.br/getplacafipe",
+        data=json.dumps({"placa": plate, "token": token}).encode(),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=12) as r:
+        data = json.load(r)
+    vehicle = data.get("informacoes_veiculo") or {}
+    if str(data.get("codigo")) != "1" or not vehicle:
+        raise ValueError("Sem dados")
+    for obj in (data, vehicle):
+        if obj.get("placa") and obj["placa"].upper().replace("-", "") != plate:
+            raise ValueError("Placa divergente")
+    info = details({"basico": vehicle, "fipe": data.get("fipe")})
+    info[0] = " ".join(filter(None, [vehicle.get("marca"), info[0]]))
+    info[2] = vehicle.get("segmento") or ""
+    info[3] = vehicle.get("sub_segmento") or ""
+    if info[5] and re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", info[5]):
+        info[5] = "R$ " + format(float(info[5]), ",.2f").translate(
+            str.maketrans(".,", ",.")
+        )
+    return info
+
+
 class History:
     def __init__(self, path):
         self.db = sqlite3.connect(path, timeout=15)
@@ -98,15 +123,50 @@ class History:
  CREATE INDEX IF NOT EXISTS plates ON events(plate,stamp);
  CREATE TABLE IF NOT EXISTS cams(id TEXT PRIMARY KEY,name TEXT);
  CREATE TABLE IF NOT EXISTS quotes(plate TEXT,month TEXT,info TEXT,PRIMARY KEY(plate,month));
+ CREATE TABLE IF NOT EXISTS vehicles(plate TEXT PRIMARY KEY, info TEXT NOT NULL, month TEXT NOT NULL);
+ INSERT OR IGNORE INTO vehicles SELECT plate,info,month FROM quotes ORDER BY month DESC;
  CREATE TABLE IF NOT EXISTS owners(plate TEXT PRIMARY KEY,name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS fuel(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE);
  PRAGMA foreign_keys=ON;""")
 
+    def vehicle(self, plate, month=None):
+        row = self.db.execute(
+            "SELECT info,month FROM vehicles WHERE plate=?", (plate,)
+        ).fetchone()
+        if row:
+            fields = json.loads(row[0])
+            if row[1] != (month or datetime.now().strftime("%Y-%m")):
+                fields[5:] = ["", ""]
+            return fields
+
+    def save_vehicle(self, plate, info, month, selected=None):
+        if not any(info):
+            raise ValueError("Sem dados")
+        with self.db:
+            encoded = json.dumps(info)
+            self.db.execute(
+                "REPLACE INTO vehicles VALUES(?,?,?)", (plate, encoded, month)
+            )
+            self.db.execute(
+                "REPLACE INTO quotes VALUES(?,?,?)", (plate, month, encoded)
+            )
+            self.db.execute(
+                "UPDATE events SET info=? WHERE plate=? AND (info IS NULL OR id=?)",
+                (encoded, plate, selected),
+            )
+
     def add(self, when, cam, plate, score):
         with self.db:
+            info = self.vehicle(plate, when.strftime("%Y-%m"))
             return self.db.execute(
-                "INSERT INTO events(stamp,camera,plate,score) VALUES(?,?,?,?)",
-                (when.isoformat(" ", timespec="seconds"), cam, plate, score),
+                "INSERT INTO events(stamp,camera,plate,score,info) VALUES(?,?,?,?,?)",
+                (
+                    when.isoformat(" ", timespec="seconds"),
+                    cam,
+                    plate,
+                    score,
+                    json.dumps(info) if info else None,
+                ),
             ).lastrowid
 
     def prune(self):

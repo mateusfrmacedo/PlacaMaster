@@ -20,7 +20,8 @@ if "--test" in sys.argv and getattr(sys, "frozen", False):
 from pathlib import Path
 from badges import badge
 import updater, subprocess
-from core import Visits
+from core import Visits, lookup_placafipe
+import webbrowser
 from tkinter import simpledialog
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -515,8 +516,11 @@ class App:
                             continue
                         hist.add(f[0], c.name, p, s)
                         self.q.put(("refresh", ""))
-                        if os.getenv("API_PLACAS_TOKEN"):
-                            self.jobs.put((p, os.environ["API_PLACAS_TOKEN"], False))
+                        token = os.getenv("PLACAFIPE_BR_TOKEN") or os.getenv(
+                            "API_PLACAS_TOKEN"
+                        )
+                        if token and not hist.vehicle(p):
+                            self.jobs.put((p, token, False))
                     self.q.put(("status", "IA ativa"))
                 except Exception:
                     self.q.put(("status", "Erro de leitura ou gravação"))
@@ -536,10 +540,77 @@ class App:
                 messagebox.showerror("API Placas", "Falha ao excluir a chave.")
 
     def consult(self):
-        plate = self.data[self.tree.focus()][0]
+        selected = self.tree.focus()
+        plate, _, _, _, snapshot = self.data[selected]
+        win = tk.Toplevel(self.r)
+        win.title("Veículo • " + plate)
+        win.configure(bg=CARD)
+        win.grab_set()
+        frame = ttk.Frame(win, padding=16)
+        frame.pack(fill="both", expand=True)
+        entries = []
+        saved = self.h.vehicle(plate)
+        info = saved if saved is not None else snapshot
+
+        def open_site():
+            win.clipboard_clear()
+            win.clipboard_append(plate)
+            if not webbrowser.open("https://placafipe.com/"):
+                messagebox.showwarning(
+                    "Placa copiada", "Abra placafipe.com e cole a placa.", parent=win
+                )
+
+        ttk.Button(
+            frame, text="Copiar " + plate + " e abrir PlacaFipe.com", command=open_site
+        ).grid(row=0, columnspan=2, sticky="ew", pady=(0, 10))
+        for i, (field, value) in enumerate(zip(FIELDS, info), 1):
+            ttk.Label(frame, text=field).grid(row=i, column=0, sticky="w", padx=(0, 10))
+            entry = ttk.Entry(frame, width=32)
+            entry.insert(0, value)
+            entry.grid(row=i, column=1, pady=3)
+            entries.append(entry)
+
+        def save():
+            values = [e.get().strip() for e in entries]
+            if not any(values[:5]) or (values[5] and not values[6]):
+                return messagebox.showwarning(
+                    "Cadastro",
+                    "Informe os dados do veículo e, se houver valor FIPE, a referência.",
+                    parent=win,
+                )
+            self.h.save_vehicle(
+                plate, values, datetime.now().strftime("%Y-%m"), int(selected)
+            )
+            win.destroy()
+            self.refresh()
+
+        def api():
+            if saved and saved[5]:
+                messagebox.showinfo(
+                    "FIPE",
+                    "Já existe uma cotação salva neste mês. Confira os campos do cadastro.",
+                    parent=win,
+                )
+                return
+            win.destroy()
+            self.paid_lookup(plate, selected)
+
+        ttk.Button(frame, text="API paga", command=api).grid(
+            row=8, column=0, pady=(12, 0)
+        )
+        ttk.Button(frame, text="Salvar veículo", command=save).grid(
+            row=8, column=1, sticky="e", pady=(12, 0)
+        )
+
+    def paid_lookup(self, plate, selected):
+        provider = (
+            "PlacaFipe.com.br" if os.getenv("PLACAFIPE_BR_TOKEN") else "API Placas"
+        )
         try:
-            token = os.getenv("API_PLACAS_TOKEN") or keyring.get_password(
-                "PlacaMaster", "api-placas"
+            token = (
+                os.getenv("PLACAFIPE_BR_TOKEN")
+                or os.getenv("API_PLACAS_TOKEN")
+                or keyring.get_password("PlacaMaster", "api-placas")
             )
         except Exception:
             token = None
@@ -559,36 +630,42 @@ class App:
                 messagebox.showwarning("API Placas", "Não foi possível salvar a chave.")
         if messagebox.askyesno(
             "Consulta veicular",
-            f"Consultar {plate} na API Placas? Pode haver cobrança se não houver dados deste mês.",
+            f"Consultar {plate} via {provider}? Uma nova consulta pode gerar cobrança.",
             parent=self.r,
         ):
             self.info.config(text="Consultando " + plate + "…")
-            self.jobs.put((plate, token, True))
+            self.jobs.put((plate, token, True, selected))
 
     def enrich(self):
-        db = History(DB).db
+        history = History(DB)
         failed = {}
         while True:
-            p, token, manual = self.jobs.get()
+            p, token, manual, *ids = self.jobs.get()
             try:
                 month = datetime.now().strftime("%Y-%m")
-                row = db.execute(
-                    "SELECT info FROM quotes WHERE plate=? AND month=?", (p, month)
-                ).fetchone()
-                if not row and not manual and failed.get(p, 0) > time.monotonic():
+                previous = history.vehicle(p)
+                if previous and not manual:
                     continue
-                info = json.loads(row[0]) if row else lookup(p, token)
-                if not any(info):
-                    raise ValueError()
-                with db:
-                    db.execute(
-                        "REPLACE INTO quotes VALUES(?,?,?)",
-                        (p, month, json.dumps(info)),
-                    )
-                    db.execute(
-                        "UPDATE events SET info=? WHERE plate=? AND info IS NULL",
-                        (json.dumps(info), p),
-                    )
+                elif not manual and failed.get(p, 0) > time.monotonic():
+                    continue
+                else:
+                    cached = history.db.execute(
+                        "SELECT info FROM quotes WHERE plate=? AND month=?", (p, month)
+                    ).fetchone()
+                    if cached and json.loads(cached[0])[5]:
+                        info = json.loads(cached[0])
+                    else:
+                        fetch = (
+                            lookup_placafipe
+                            if os.getenv("PLACAFIPE_BR_TOKEN")
+                            else lookup
+                        )
+                        info = fetch(p, token)
+                    if not any(info):
+                        raise ValueError()
+                    if previous:
+                        info = [new or old for new, old in zip(info, previous)]
+                    history.save_vehicle(p, info, month, int(ids[0]) if ids else None)
                 self.q.put(("refresh", ""))
                 if manual:
                     self.q.put(
