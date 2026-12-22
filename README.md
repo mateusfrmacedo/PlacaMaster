@@ -108,7 +108,25 @@ Esses números se referem a consultas, não ao total de passagens. Se um cliente
 
 ## Atualizações e recuperação
 
-Feche todas as instâncias antes de atualizar. Faça uma cópia da pasta de dados e execute o novo instalador com a mesma conta do Windows. A instalação fica em `%LOCALAPPDATA%\Programs\PlacaMaster`. Os dados e as credenciais são separados dos arquivos do programa. O backup do SQLite não inclui senhas. Em outro computador, cadastre novamente as conexões.
+### Atualizar pelo próprio aplicativo
+
+A partir da **v0.3.0**, a versão para Windows verifica o GitHub ao iniciar e a cada 24 horas enquanto estiver aberta. A verificação envia ao GitHub uma requisição de versão, sem placas nem credenciais do DVR. Quando houver uma versão estável mais recente, o botão muda para **Atualizar vX.Y.Z**. Também é possível clicar em **Atualizações** a qualquer momento.
+
+1. Para migrar de versões anteriores à v0.3.0, baixe uma vez o [instalador atual](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe).
+2. Nas atualizações seguintes, clique no botão do aplicativo. Confira a versão e as notas disponíveis. Se preferir adiar, escolha **Não**. O programa não instala nada sozinho.
+3. Conclua as exportações pendentes e feche outras instâncias. Confirme para baixar. A grade continua ativa durante o download.
+4. O aplicativo confere o tamanho e o SHA-256 publicados na [API de releases do GitHub](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). Se a verificação falhar, a instalação não é iniciada. A validação depende da integridade do repositório e não equivale a uma assinatura digital do fabricante.
+5. Quando o instalador abrir, o aplicativo fecha. Conclua o assistente e reabra o PlacaMaster. **Durante a instalação não há registros de novas passagens.** Se cancelar no assistente, reabra a versão anterior.
+
+O botão usa o instalador mesmo quando o aplicativo foi aberto pelo ZIP. Para continuar no modo portátil, baixe manualmente o ZIP da nova versão. Se a rede bloquear o GitHub, o monitoramento local permanece disponível. O instalador baixado fica em `%LOCALAPPDATA%\PlacaMaster\updates` e pode ser apagado após concluir a instalação.
+
+### Publicar uma versão
+
+Use uma tag estável crescente no formato `vX.Y.Z`. Para exibir notas no aplicativo, inclua no mesmo commit um arquivo `docs/releases/vX.Y.Z.md` com as novidades mais importantes nos primeiros 600 caracteres. Atualize também `version.py` e `setup.iss` para manter as compilações locais alinhadas. O GitHub Actions usa a tag para definir a versão do executável e do instalador. Ao enviar a tag ao GitHub, o fluxo testa o aplicativo e publica a release com o ZIP e o instalador. Confirme que a release correta aparece como **Latest** e preserve o nome `PlacaMaster-Setup.exe`. Alterações apenas na branch principal não acionam atualizações nos computadores do posto.
+
+### Backup e recuperação
+
+Feche todas as instâncias antes de fazer um backup. Faça uma cópia da pasta de dados e execute o novo instalador com a mesma conta do Windows. A instalação fica em `%LOCALAPPDATA%\Programs\PlacaMaster`. Os dados e as credenciais são separados dos arquivos do programa. O backup do SQLite não inclui senhas. Em outro computador, cadastre novamente as conexões.
 
 O histórico local não é criptografado pelo aplicativo. Proteja a pasta, as cópias de segurança e os arquivos Excel. A limpeza automática do banco não remove planilhas exportadas, backups nem nomes cadastrados. Revise a necessidade e as permissões de acesso a esses dados antes de operar no posto.
 
