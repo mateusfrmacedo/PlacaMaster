@@ -87,7 +87,7 @@ class Camera:
 class App:
     def __init__(self, r):
         self.r = r
-        r.title("PlacaMaster " + updater.VERSION)
+        r.title("Monitoramento")
         if sys.platform == "win32":
             icon = Image.open(Path(__file__).parent / "assets" / "PlacaMaster.png")
             self.icons = [
@@ -134,19 +134,16 @@ class App:
         self.focus = None
         self.topbar = bar = tk.Frame(r, bg=BG)
         bar.pack(fill="x", padx=14, pady=14)
-        tk.Label(bar, text="PlacaMaster", bg=BG, fg=MINT, font=(FONT, 19, "bold")).pack(
-            side="left", padx=8
-        )
-        self.status = tk.Label(bar, text="Iniciando IA…", bg=BG, fg=TEXT)
-        self.status.pack(side="left")
 
-        def button(parent, label, fn, style="Bar.TButton"):
+        def button(parent, label, fn, style="Bar.TButton", side="right"):
             widget = ttk.Button(parent, text=label, command=fn, style=style)
-            widget.pack(side="right", padx=4)
+            widget.pack(side=side, padx=4)
             return widget
 
-        button(bar, "+ Câmera", self.setup, "Add.TButton")
-        self.panel_btn = button(bar, "Ocultar painel", self.toggle_panel)
+        button(bar, "+ Câmera", self.setup, "Add.TButton", "left")
+        self.panel_btn = button(bar, "Ocultar painel", self.toggle_panel, side="left")
+        self.status = tk.Label(bar, text="Iniciando leitura…", bg=BG, fg=TEXT)
+        self.status.pack(side="left", padx=8)
         button(bar, "Excel", self.export)
         self.update_btn = ttk.Button(
             bar, text="Atualizações", command=self.check_update, style="Bar.TButton"
@@ -672,7 +669,7 @@ class App:
         release = self.release
         self.busy = True
         ok = messagebox.askyesno(
-            "Atualizar PlacaMaster",
+            "Atualização",
             f"Versão {updater.VERSION} → {release['version']}  ({release['size']/1e6:.0f} MB)\n\n{release['notes']}\n\nBaixar e abrir o instalador? Após verificar o arquivo, o monitoramento será interrompido até reabrir o programa.",
             parent=self.r,
         )
@@ -755,7 +752,7 @@ class App:
             elif k == "api":
                 self.info.config(text=msg)
             elif k == "notice":
-                messagebox.showinfo("PlacaMaster", msg)
+                messagebox.showinfo("Aviso", msg)
             else:
                 self.status.config(text=msg)
         for c, (title, v) in self.tiles.items():
@@ -803,7 +800,7 @@ class App:
             except Exception:
                 self.q.put(("status", "IA indisponível • nova tentativa em 60 s"))
                 time.sleep(60)
-        self.q.put(("status", "IA ativa"))
+        self.q.put(("status", ""))
         while True:
             for c in list(self.cams.values()):
                 f = c.frame
@@ -828,7 +825,7 @@ class App:
                         )
                         if token and not hist.vehicle(p):
                             self.jobs.put((p, token, False))
-                    self.q.put(("status", "IA ativa"))
+                    self.q.put(("status", ""))
                 except Exception:
                     self.q.put(("status", "Erro de leitura ou gravação"))
                     time.sleep(1)

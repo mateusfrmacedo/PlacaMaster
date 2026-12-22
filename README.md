@@ -55,7 +55,7 @@ Para as integrações pagas, as variáveis de ambiente descritas abaixo precisam
 ## Instalação no Windows e configuração do DVR
 
 1. Execute **PlacaMaster-Setup.exe**. A instalação é por usuário. Se preferir o ZIP, extraia a pasta inteira e mantenha a subpasta `_internal` junto do executável. Os arquivos não têm assinatura digital.
-2. Abra **PlacaMaster** com internet na primeira execução para baixar os modelos. Aguarde **IA ativa**.
+2. Abra **PlacaMaster** com internet na primeira execução para baixar os modelos. Aguarde o aviso de inicialização desaparecer.
 3. No computador conectado à rede das câmeras, clique em **+ Câmera**. Use uma conta de visualização. Nomeie a câmera conforme a posição, por exemplo *Bomba 3*.
 4. Em **Fonte**, escolha **Intelbras**. Informe IP ou IP com porta, usuário, senha, canal e fluxo. Exemplo de endereço fictício `192.168.1.20:554`. Para um DVR/NVR repita o endereço e varie o canal de 1 em diante. Para câmeras IP individuais use o endereço de cada uma e normalmente o canal 1. Confirme o RTSP e a porta no aparelho. [Padrão de URL Intelbras](https://forum.intelbras.com.br/viewtopic.php?t=56068).
 5. Comece com fluxo 0 (principal). O fluxo 1 (extra) reduz a carga, mas pode perder detalhes da placa. Verifique os dois se necessário. Clique no nome acima do vídeo ou use **••• → Renomear** para mudar o nome sem alterar a conexão. Os nomes dos prints são exemplos. Passagens anteriores conservam o nome da época. Use **••• → Configurar** para recadastrar ou remover uma câmera. A remoção preserva o histórico.
@@ -169,7 +169,7 @@ Esses números se referem a consultas, não ao total de passagens. Se um cliente
 | --- | --- |
 | A IA não inicia | Na primeira execução, confira internet e permissão para baixar os modelos. O aplicativo tenta novamente em 60 segundos |
 | Grade sem sinal | Confira IP, porta, canal, usuário, senha, fluxo, rede local e permissões do DVR |
-| Vídeo funciona, mas não há registros | Confira se a placa está legível em dois quadros, se a IA está ativa e se o filtro de data está correto |
+| Vídeo funciona, mas não há registros | Confira se a placa está legível em dois quadros, se há alertas de leitura e se o filtro de data está correto |
 | Contagem inesperada | Verifique o agrupamento de cinco minutos, o filtro e o relógio do computador |
 | Consulta indisponível | Confira internet, token, saldo e produtos habilitados. Consulte os logs do fornecedor. HTTP 401 indica problema de autenticação e 402 indica saldo insuficiente |
 | FIPE vazia | Confira se o produto está habilitado, se faltam dados ou se há mais de uma versão. Complete o cadastro manualmente ou solicite nova consulta quando não houver cotação salva no mês |
