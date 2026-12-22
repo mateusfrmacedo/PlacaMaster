@@ -8,7 +8,18 @@ from PySide6.QtWidgets import (
     QStyle,
     QDialog,
 )
-from theme import button, icon, label, layout, fade, pixframe, FG, MINT, MUTED
+from theme import (
+    button,
+    icon,
+    label,
+    layout,
+    fade,
+    pixframe,
+    FG,
+    MINT,
+    MUTED,
+    light_theme,
+)
 from badges import badge
 import zoom
 
@@ -53,11 +64,12 @@ class Tile(QWidget):
         self.delay = QTimer(self, singleShot=True, interval=2150)
         self.delay.timeout.connect(self.conceal)
         self.full = False
+        self.corners = (True, True, True, True)
         self.hover = False
 
     def set_full(self, active):
         self.full = active
-        self.expand.setIcon(icon("minimize" if active else "maximize"))
+        self.expand.setIcon(icon("minimize" if active else "maximize", FG))
         self.expand.setToolTip("Voltar à grade (Esc)" if active else "Tela cheia")
         self.reveal()
         self.update()
@@ -118,20 +130,36 @@ class Tile(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        shape = QPainterPath()
-        radius = 0 if self.full else 17
-        shape.addRoundedRect(QRectF(self.rect()), radius, radius)
-        p.setClipPath(shape)
-        p.fillRect(self.rect(), QColor("#05080d" if self.image else "#151f2c"))
+        if not self.full and any(self.corners):
+            radius = min(19, self.width() / 2, self.height() / 2)
+            clip = QPainterPath()
+            clip.setFillRule(Qt.WindingFill)
+            clip.addRoundedRect(QRectF(self.rect()), radius, radius)
+            # Keep shared edges flush, including an incomplete last row.
+            right, bottom = self.width() - radius, self.height() - radius
+            for rounded, (x, y) in zip(
+                self.corners, ((0, 0), (right, 0), (0, bottom), (right, bottom))
+            ):
+                if not rounded:
+                    clip.addRect(x, y, radius, radius)
+            p.setClipPath(clip)
+        p.fillRect(
+            self.rect(),
+            QColor(
+                "#05080d" if self.image else "#d3dbe0" if light_theme() else "#151f2c"
+            ),
+        )
         if self.image:
             target = fit(self.rect(), self.image.width(), self.image.height())
             p.drawImage(target, self.image)
         else:
             x, y = self.width() // 2, self.height() // 2
             if self.height() > 106:
-                icon("video-off", MUTED).paint(p, x - 14, y - 29, 28, 28)
+                icon("video-off", "#546574" if light_theme() else MUTED).paint(
+                    p, x - 14, y - 29, 28, 28
+                )
             p.setFont(font(13))
-            p.setPen(QColor(MUTED))
+            p.setPen(QColor("#546574" if light_theme() else MUTED))
             p.drawText(
                 QRect(0, y + 4, self.width(), 25), Qt.AlignCenter, self.cam.state
             )
@@ -183,25 +211,33 @@ class Passage(QStyledItemDelegate):
             if active
             else "#263547" if opt.state & QStyle.State_MouseOver else "#1c2735"
         )
+        fg, accent, border = FG, MINT, "#243242"
+        if light_theme():
+            fg, accent, border = "#20313b", "#086752", "#d6dfe4"
+            bg = (
+                "#d9f0e9"
+                if active
+                else "#e8eef1" if opt.state & QStyle.State_MouseOver else "#ffffff"
+            )
         p.setBrush(QColor(bg))
-        p.setPen(QPen(QColor("#388877" if active else "#243242"), 1))
+        p.setPen(QPen(QColor("#388877" if active else border), 1))
         p.drawRoundedRect(rect, 13, 13)
         p.translate(rect.topLeft())
         p.drawImage(QRectF(13, 19, 111, 37), badge(plate))
         x = 138
         width = rect.width() - x - 12
         p.setFont(font(13, True))
-        p.setPen(QColor(FG))
+        p.setPen(QColor(fg))
         p.drawText(
             x, 30, p.fontMetrics().elidedText(name or cam, Qt.ElideRight, width - 61)
         )
-        p.setPen(QColor(MINT if active else FG))
+        p.setPen(QColor(accent if active else fg))
         p.drawText(
             QRect(x, 13, width, 24),
             Qt.AlignRight | Qt.AlignVCenter,
             t.strftime("%H:%M"),
         )
-        p.setPen(QColor(MUTED))
+        p.setPen(QColor("#546574" if light_theme() else MUTED))
         p.setFont(font(12))
         second = cam if name else info[0] or t.strftime("%d/%m/%Y")
         p.drawText(x, 52, p.fontMetrics().elidedText(second, Qt.ElideRight, width - 56))

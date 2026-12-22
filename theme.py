@@ -1,4 +1,5 @@
 """Interface comum do monitor e das janelas de configuração."""
+import sys
 
 from functools import lru_cache
 from pathlib import Path
@@ -22,8 +23,16 @@ MUTED = "#95a5b7"
 BASE = "#0c1119"
 
 
+def light_theme():
+    return bool(QApplication.instance().property("lightTheme"))
+
+
+def icon(name, color=None):
+    return render_icon(name, color or ("#293945" if light_theme() else FG))
+
+
 @lru_cache(maxsize=80)
-def icon(name, color=FG):
+def render_icon(name, color):
     svg = (
         (ASSETS / "icons" / (name + ".svg")).read_text().replace("currentColor", color)
     )
@@ -39,7 +48,12 @@ def icon(name, color=FG):
 def button(name, tip, action, text="", kind="tool"):
     b = QPushButton(text)
     if name:
-        b.setIcon(icon(name, "#092e2a" if kind == "primary" else FG))
+        b.setIcon(
+            icon(
+                name,
+                "#092e2a" if kind == "primary" else FG if kind == "float" else None,
+            )
+        )
     b.setIconSize(QSize(18, 18))
     b.setObjectName(kind)
     b.setCursor(Qt.PointingHandCursor)
@@ -96,11 +110,18 @@ def fade(widget, opacity, duration=165):
 
 def configure(app):
     app.setStyle("Fusion")
-    app.setWindowIcon(QIcon(str(ASSETS / "PlacaMaster.png")))
-    app.setStyleSheet("""
+    if sys.platform != "darwin":
+        app.setWindowIcon(QIcon(str(ASSETS / "PlacaMaster.png")))
+    apply_theme(app, False)
+
+
+def apply_theme(app, light):
+    app.setProperty("lightTheme", light)
+    base = """
     QWidget {color:#edf2f8;font-size:14px;selection-background-color:#226356;}
     QWidget#monitor,QDialog,QMessageBox,QInputDialog {background:#0c1119;}
     QLabel {background:transparent;}
+    QPlainTextEdit {background:#0e151f;border:1px solid #283747;border-radius:12px;padding:8px;}
     QFrame#panel,QFrame#empty {background:#141c27;border-radius:19px;}
     QFrame#glass {background:rgba(10,17,27,202);border:1px solid rgba(255,255,255,42);border-radius:16px;}
     QFrame#toast {background:#182a31;border:1px solid #439984;border-radius:16px;}
@@ -133,4 +154,28 @@ def configure(app):
     QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
     QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
     QToolTip {background:#233243;color:#edf2f8;padding:5px;border:0;}
-    """)
+    """
+    gray = """
+    QWidget {color:#20313b;selection-background-color:#167362;selection-color:white;}
+    QWidget#monitor,QDialog,QMessageBox,QInputDialog {background:#e2e5e8;}
+    QFrame#panel,QFrame#empty {background:#f3f5f6;}
+    QFrame#toast {background:#e0f4eb;border-color:#439984;}
+    QPlainTextEdit {background:#fafbfc;border-color:#cdd4d9;}
+    QLabel#quiet {color:#50616e;}
+    QLabel#warning {color:#904107;}
+    QLabel#pill {color:#086752;background:#cfebe3;}
+    QLabel#date {color:#086752;}
+    QPushButton,QComboBox,QDateEdit,QLineEdit,QPushButton#tool {background:#fafbfc;border-color:#cdd4d9;}
+    QPushButton:hover,QPushButton#tool:hover,QComboBox:hover {background:#d6dfe4;}
+    QPushButton:pressed {background:#c6d1d9;}
+    QPushButton#primary {background:#45d9b6;border-color:transparent;}
+    QPushButton#danger {background:#ffe4e4;color:#962639;}
+    QPushButton:disabled,QMenu::item:disabled {background:transparent;color:#657380;}
+    QLineEdit:focus,QPushButton:focus,QComboBox:focus {border-color:#168873;}
+    QMenu,QComboBox QAbstractItemView,QCalendarWidget QWidget {background:#f8fafb;color:#20313b;border-color:#cbd5da;}
+    QMenu::item:selected,QComboBox QAbstractItemView::item:selected {background:#dbe7e9;color:#20313b;}
+    QMenu::separator {background:#d2dade;}
+    QScrollBar::handle:vertical {background:#a9b6bf;}
+    QToolTip {background:#fff;color:#20313b;}
+    """
+    app.setStyleSheet(base + (gray if light else ""))

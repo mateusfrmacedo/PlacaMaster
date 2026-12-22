@@ -8,7 +8,37 @@ Monitor para Windows x64 e macOS Apple Silicon com Intelbras, RTSP personalizado
 
 Capturas da interface PySide6 no macOS com cenas geradas por IA e registros fictícios. As placas dos cartões são exemplos independentes das imagens. A aparência pode variar no Windows.
 
-Passe o ponteiro sobre o vídeo para revelar os controles. Na barra superior, use as setas circulares para verificar atualizações, a seta para baixo para exportar o Excel e o sino para silenciar os avisos visuais de novas passagens. O botão ao lado do sino oculta o histórico sem interromper as leituras.
+Passe o ponteiro sobre o vídeo para revelar os controles. Na barra superior, abra **Configurações** (engrenagem) para verificar atualizações ou exportar as passagens filtradas para Excel. Use o sino para silenciar os avisos comuns. O botão ao lado do sino oculta o histórico sem interromper as leituras.
+
+## Alertas de placas e Telegram
+
+Abra **Configurações → Alertas de placas e Telegram**. Digite uma placa brasileira por linha ou use o botão **+** com a placa selecionada no histórico. Salve a lista. Para remover um alerta, apague a linha e salve novamente.
+
+![Lista de placas e conexão opcional ao Telegram](docs/alertas.png)
+
+Cada nova passagem confirmada de uma placa da lista gera um aviso de nove segundos e solicita um som ao sistema. Mantenha o aplicativo aberto e o som habilitado. O sino da barra silencia somente avisos comuns. A regra de agrupamento de cinco minutos continua valendo. A lista é local, independente da busca e do período do histórico.
+
+### Conectar um canal
+
+1. Crie um bot no [BotFather](https://t.me/BotFather) com `/newbot`. Guarde o token em segredo.
+2. Crie um canal privado com acesso restrito. Adicione o bot como administrador com permissão para publicar mensagens.
+3. Marque **Enviar alertas ao Telegram**. Informe o ID do canal privado (começa com `-100`) ou o identificador público `@canal`. Em canais públicos qualquer pessoa poderá ver os alertas. Cole o token no campo protegido.
+4. Clique em **Enviar teste**. Esse botão envia uma mensagem sem dados de veículos ao destino indicado, mesmo antes de salvar. Confira o recebimento e clique em **Salvar**.
+5. Para interromper novos envios, desmarque a opção e salve. O token permanece no cofre do sistema. Para invalidá-lo, use o BotFather. Um token novo substitui o anterior ao salvar.
+
+A integração usa [sendMessage da API oficial](https://core.telegram.org/bots/api#sendmessage) e transmite placa, nome da câmera, data e hora local ao Telegram. Evite dados pessoais no nome da câmera. Imagens, proprietário e FIPE ficam fora da mensagem. A limpeza do histórico local não apaga mensagens no Telegram. Defina quem pode acessar o canal e por quanto tempo manter as mensagens.
+
+O envio ocorre em segundo plano. Se falhar, confira a rede, o token, o ID e a permissão de publicação. A fila é temporária e não há reenvio automático. A lista e o canal ficam em `interface.ini` junto ao banco local. Proteja essa pasta.
+
+## Aparência e ajustes
+
+Em **Configurações**, marque **Tema cinza-claro**. Desmarque para voltar ao tema escuro. A escolha fica salva neste computador. A grade não tem divisórias. Câmeras com proporções diferentes podem exibir faixas para preservar o quadro inteiro.
+
+![Grade em cinza-claro](docs/claro.png)
+
+Selecione uma passagem e abra a engrenagem. Confira a placa ao lado de **Proprietário** ou **Veículo e FIPE** antes de editar.
+
+![Menu de configurações](docs/ajustes.png)
 
 ## Zoom e área de leitura
 
@@ -74,8 +104,8 @@ Se aparecer **Sem sinal**, confira no menu de rede do gravador o endereço local
 
 * A leitura é automática. A mesma câmera precisa reconhecer a placa em dois quadros diferentes em até oito segundos. O filtro aceita os formatos brasileiros ABC1234 e ABC1D23, exige média de pelo menos 90% e nenhum caractere abaixo de 75%. Isso reduz erros, mas não garante acerto. O modelo é global e o filtro brasileiro atua depois do OCR.
 * Leituras da mesma placa em qualquer câmera são agrupadas até passar cinco minutos sem detecção. A hora e a câmera exibidas são as da primeira confirmação. Retornos rápidos podem ser agrupados e períodos longos fora de vista podem gerar outra passagem. Registros anteriores à versão 0.2 mantêm a contagem original.
-* Selecione a placa e clique em **Proprietário** para associar um nome. Apague o texto e confirme para remover o cadastro. O nome atual vale para todo o histórico da placa e permanece salvo até ser removido.
-* Clique duas vezes na placa ou busque por nome. Escolha hoje, mês atual, um dia, um mês ou todo o histórico. Os totais incluem todas as páginas. Use as setas para navegar a cada 100 registros. **Excel** exporta o filtro completo, incluindo nome, data e hora local.
+* Selecione a placa e abra **Configurações → Proprietário** para associar um nome. Apague o texto e confirme para remover o cadastro. O nome atual vale para todo o histórico da placa e permanece salvo até ser removido.
+* Clique duas vezes na placa ou busque por nome. Escolha hoje, mês atual, um dia, um mês ou todo o histórico. Os totais incluem todas as páginas. Use as setas para navegar a cada 100 registros. **Configurações → Exportar passagens filtradas** exporta o filtro completo, incluindo nome, data e hora local.
 * A IA analisa a imagem mais recente de cada câmera em rodízio. O desempenho depende da máquina. Não há limite fixo de canais.
 
 ![Histórico de uma placa com três passagens](docs/historico.png)
@@ -89,7 +119,7 @@ A partir da v0.4.0, o PlacaMaster mantém um cadastro local por placa, separado 
 
 ### Consulta gratuita assistida pelo PlacaFipe.com
 
-1. Selecione uma passagem e abra **FIPE**. O cadastro local funciona sem chave.
+1. Selecione uma passagem e abra **Configurações → Veículo e FIPE**. O cadastro local funciona sem chave.
 2. Clique em **Copiar placa e abrir PlacaFipe.com**. O botão copia a placa para a área de transferência e abre a página inicial do [PlacaFipe.com](https://placafipe.com/) no navegador.
 3. Cole com **Ctrl+V**, faça a pesquisa e confira os dados. Transcreva os campos desejados na janela do aplicativo. Para incluir o preço, informe também a referência.
 4. Clique em **Salvar veículo**. O registro selecionado, as passagens sem dados e as futuras leituras aproveitam o cadastro. Para corrigir, edite os campos e salve novamente.
@@ -107,7 +137,7 @@ O site gratuito recusou o acesso automatizado no teste (HTTP 403). Não foi enco
 3. Confira com um veículo conhecido antes de cadastrar todos os canais. Em caso de versões ambíguas, o preço fica vazio. A integração foi testada com respostas simuladas, sem assinatura real.
 4. Para desativar, exclua a variável e reinicie a sessão. Se também existir `API_PLACAS_TOKEN`, o modo automático continuará ativo pelo outro provedor. Remova ambas para desativar as duas integrações. A chave do PlacaFipe.com.br tem prioridade e não há troca automática de fornecedor quando ocorre erro.
 
-Após uma consulta bem-sucedida, mesmo parcial, a placa não volta à fila automática. Para complementar o cadastro, use os campos manuais ou **FIPE → API paga**. Se já houver um preço salvo neste mês, o botão evita repetir a chamada. A seção seguinte descreve a outra integração.
+Após uma consulta bem-sucedida, mesmo parcial, a placa não volta à fila automática. Para complementar o cadastro, use os campos manuais ou **Configurações → Veículo e FIPE → API paga**. Se já houver um preço salvo neste mês, o botão evita repetir a chamada. A seção seguinte descreve a outra integração.
 
 ## Modelo, ano e FIPE pela API Placas
 
@@ -117,16 +147,16 @@ Após uma consulta bem-sucedida, mesmo parcial, a placa não volta à fila autom
 | --- | --- |
 | Monitorar o DVR, reconhecer a placa, contar e exportar | Rede local após o download dos modelos. Sem cobrança da API |
 | Selecionar uma linha | Mostra os dados já salvos. A seleção não dispara consulta |
-| Clicar em **FIPE → API paga** e confirmar | Pode enviar a placa selecionada e gerar cobrança |
+| Clicar em **Configurações → Veículo e FIPE → API paga** e confirmar | Pode enviar a placa selecionada e gerar cobrança |
 | Habilitar consultas automáticas | Pode gerar cobranças para cada placa diferente reconhecida, inclusive leituras incorretas |
 
 ### Primeira consulta manual
 
 1. Abra o [site da API Placas](https://apiplacas.com.br/), crie sua conta e confira no painel a disponibilidade dos produtos básico e FIPE, os preços, o saldo e as condições de uso. Obtenha o token da sua conta. A assinatura do serviço não acompanha o instalador.
 2. Selecione uma passagem conhecida. Confira os sete caracteres antes de prosseguir.
-3. Clique em **FIPE → API paga**. Na primeira vez, informe o token no campo oculto. O programa tenta guardá-lo no cofre do usuário do Windows. A chave é salva antes da confirmação da consulta. Não envie o token em mensagens, prints ou issues.
+3. Clique em **Configurações → Veículo e FIPE → API paga**. Na primeira vez, informe o token no campo oculto. O programa tenta guardá-lo no cofre do usuário do Windows. A chave é salva antes da confirmação da consulta. Não envie o token em mensagens, prints ou issues.
 4. Confirme a consulta. Compare a resposta com um veículo conhecido. Verifique no painel do fornecedor o consumo e os blocos retornados.
-5. Para trocar ou excluir a chave manual, clique com o botão direito em **FIPE**. Na próxima consulta, informe a nova chave. Isso não revoga o token no fornecedor nem remove a configuração automática.
+5. Para trocar ou excluir a chave manual, abra **Configurações → Excluir chave da API Placas**. Na próxima consulta, informe a nova chave. Isso não revoga o token no fornecedor nem remove a configuração automática.
 
 ### Modo automático
 
@@ -183,7 +213,7 @@ Esses números se referem a consultas, não ao total de passagens. Se um cliente
 
 ### Atualizar pelo próprio aplicativo
 
-Desde a **v0.3.0** no Windows e a **v0.5.0** no Mac, o programa verifica o GitHub ao iniciar e a cada 24 horas enquanto estiver aberta. A verificação envia ao GitHub uma requisição de versão, sem placas nem credenciais do DVR. Quando houver uma versão estável mais recente, o botão muda para **Atualizar vX.Y.Z**. Também é possível clicar em **Atualizações** a qualquer momento.
+Desde a **v0.3.0** no Windows e a **v0.5.0** no Mac, o programa verifica o GitHub ao iniciar e a cada 24 horas enquanto estiver aberta. A verificação envia ao GitHub uma requisição de versão, sem placas nem credenciais do DVR. Quando houver uma versão estável mais recente, a engrenagem fica verde. Abra **Configurações → Atualizar para vX.Y.Z**. Para consultar manualmente, use **Configurações → Verificar atualizações**.
 
 1. Para migrar de versões anteriores à v0.3.0, baixe uma vez o [instalador atual](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe).
 2. Nas atualizações seguintes, clique no botão do aplicativo. Confira a versão e as notas disponíveis. Se preferir adiar, escolha **Não**. O programa não instala nada sozinho.

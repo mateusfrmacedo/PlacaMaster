@@ -51,10 +51,12 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QFileDialog,
 )
-from theme import configure, layout, label, button, icon, fade, MINT
+from PySide6.QtCore import QSettings
+from theme import apply_theme, configure, layout, label, button, icon, fade, MINT
 from monitor import Tile, Passage, AreaDialog
 from dialogs import CameraDialog, VehicleDialog, confirm
 from badges import badge
+import alerts
 
 ROOT = (
     Path.home() / "Library" / "Application Support"
@@ -105,6 +107,26 @@ class Camera:
             time.sleep(4)
 
 
+class CameraGrid(QGridLayout):
+    """Keep unused space outside the mosaic when feeds share an aspect ratio."""
+
+    ratio = None
+
+    def setGeometry(self, rect):
+        if self.ratio and self.count() > 1:
+            size = rect.size()
+            ratio = self.ratio * self.columnCount() / self.rowCount()
+            if size.width() > size.height() * ratio:
+                size.setWidth(round(size.height() * ratio))
+            else:
+                size.setHeight(round(size.width() / ratio))
+            center = rect.center()
+            rect = rect.adjusted(0, 0, 0, 0)
+            rect.setSize(size)
+            rect.moveCenter(center)
+        super().setGeometry(rect)
+
+
 class App(QWidget):
     def __init__(self, live=True):
         super().__init__()
@@ -113,6 +135,9 @@ class App(QWidget):
         self.setAttribute(Qt.WA_StyledBackground)
         self.resize(1380, 780)
         ROOT.mkdir(parents=True, exist_ok=True)
+        self.prefs = QSettings(str(ROOT / "interface.ini"), QSettings.IniFormat)
+        light = self.prefs.value("light", False, type=bool)
+        apply_theme(QApplication.instance(), light)
         self.h = History(DB)
         self.h.prune()
         self.q = queue.Queue()
@@ -125,25 +150,42 @@ class App(QWidget):
         self.full = None
         self.panel = True
         self.alerts = True
+        self.watch = set(
+            filter(None, self.prefs.value("watch", "", type=str).split(","))
+        )
+        self.channel = self.prefs.value("channel", "", type=str)
+        self.telegram_enabled = self.prefs.value("telegram", False, type=bool)
+        self.outbox = queue.Queue(maxsize=100)
+        self.priority_until = 0
         self.page = 0
         self.release = None
         self.today = QDate.currentDate()
         self.outer = layout(self, vertical=True, pad=16, gap=14)
         self.top = QWidget()
         bar = layout(self.top)
-        logo = label("")
+        self.logo = logo = label("")
         logo.setPixmap(icon("video", MINT).pixmap(26, 26))
         self.count = label("", "pill")
         self.status = label("", "warning")
-        self.up = button("refresh-cw", "Atualizações", self.check_update)
-        self.alert = button("bell", "Silenciar avisos de passagem", self.toggle_alert)
+        self.settings = button("settings", "Configurações", self.show_settings)
+        self.options = QMenu(self)
+        self.options.addAction(f"Configurações   ·   v{updater.VERSION}").setEnabled(
+            False
+        )
+        self.options.addSeparator()
+        self.up = self.options.addAction(icon("refresh-cw"), "Verificar atualizações")
+        self.up.triggered.connect(lambda: self.check_update())
+        self.excel = self.options.addAction(
+            icon("download"), "Exportar passagens filtradas (.xlsx)"
+        )
+        self.excel.triggered.connect(self.export)
+        self.alert = button("bell", "Silenciar avisos comuns", self.toggle_alert)
         self.side = button("panel-right-close", "Ocultar painel", self.toggle_panel)
         for w in [logo, label("Câmeras", "heading"), self.count, self.status]:
             bar.addWidget(w)
         bar.addStretch()
         for w in [
-            self.up,
-            button("download", "Exportar Excel", self.export),
+            self.settings,
             self.alert,
             self.side,
             button(
@@ -179,7 +221,9 @@ class App(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Placa ou proprietário")
         self.search.setClearButtonEnabled(True)
-        self.search.addAction(icon("search"), QLineEdit.LeadingPosition)
+        self.search_icon = self.search.addAction(
+            icon("search"), QLineEdit.LeadingPosition
+        )
         box.addWidget(self.search)
         self.list = QListWidget()
         self.list.setItemDelegate(Passage(self.list))
@@ -198,18 +242,25 @@ class App(QWidget):
         self.detail = label("", "quiet")
         self.detail.setWordWrap(True)
         box.addWidget(self.detail)
-        row = layout()
-        box.addLayout(row)
-        self.owner_btn = button(
-            "user-round", "Editar proprietário", self.owner, "Proprietário", "secondary"
+        self.options.addSeparator()
+        self.watch_action = self.options.addAction(
+            icon("bell"), "Alertas de placas e Telegram"
         )
-        self.fipe = button(
-            "car", "Dados do veículo e FIPE", self.vehicle, "FIPE", "secondary"
+        self.watch_action.triggered.connect(
+            lambda: self.open_dialog(alerts.AlertsDialog(self))
         )
-        self.fipe.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.fipe.customContextMenuRequested.connect(self.forget_token)
-        row.addWidget(self.owner_btn)
-        row.addWidget(self.fipe)
+        self.light = self.options.addAction("Tema cinza-claro")
+        self.light.setCheckable(True)
+        self.light.setChecked(light)
+        self.light.toggled.connect(self.change_theme)
+        self.options.addSeparator()
+        self.owner_btn = self.options.addAction("Proprietário")
+        self.owner_btn.triggered.connect(self.owner)
+        self.fipe = self.options.addAction("Veículo e FIPE")
+        self.fipe.triggered.connect(self.vehicle)
+        self.options.addSeparator()
+        self.options.addAction("Excluir chave da API Placas…", self.forget_token)
+        self.refresh_icons()
         self.list.currentItemChanged.connect(self.details)
         self.list.itemDoubleClicked.connect(
             lambda item: self.search.setText(item.data(Qt.UserRole)[3])
@@ -239,6 +290,7 @@ class App(QWidget):
         self.timer.timeout.connect(self.tick)
         self.timer.start(100)
         if live:
+            start(alerts.deliver, self.outbox, self.q)
             start(self.analyze)
             start(self.enrich)
             if getattr(sys, "frozen", False):
@@ -267,13 +319,30 @@ class App(QWidget):
         fade(self.toast, 1)
         self.expiry.start(3400)
 
+    def passage(self, plate, camera, stamp):
+        if plate not in self.watch:
+            if self.alerts and time.monotonic() >= self.priority_until:
+                self.notify(camera, plate)
+            return
+        self.priority_until = time.monotonic() + 9
+        self.notify("Alerta · " + camera + " · " + stamp.strftime("%H:%M:%S"), plate)
+        self.expiry.start(9000)
+        QApplication.beep()
+        QApplication.alert(self, 9000)
+        if self.telegram_enabled:
+            text = f"Alerta de placa · {plate}\n{camera}\n{stamp:%d/%m/%Y %H:%M:%S}"
+            try:
+                self.outbox.put_nowait((self.channel, text))
+            except queue.Full:
+                self.q.put(
+                    ("telegram_error", "Fila do Telegram cheia. Alerta não enviado.")
+                )
+
     def toggle_alert(self):
         self.alerts = not self.alerts
         self.alert.setIcon(icon("bell" if self.alerts else "bell-off"))
         self.alert.setToolTip(
-            "Silenciar avisos de passagem"
-            if self.alerts
-            else "Mostrar avisos de passagem"
+            "Silenciar avisos comuns" if self.alerts else "Mostrar avisos comuns"
         )
 
     def toggle_panel(self):
@@ -309,14 +378,24 @@ class App(QWidget):
         self.top.setVisible(not self.full)
         self.sidebar.setVisible(self.panel and not self.full)
         self.outer.setContentsMargins(*([0 if self.full else 16] * 4))
-        g = QGridLayout(self.board)
+        g = CameraGrid(self.board)
         g.setContentsMargins(0, 0, 0, 0)
-        g.setSpacing(12)
+        g.setSpacing(0)
         cams = [self.full] if self.full else list(self.cams.values())
         cols = math.ceil(math.sqrt(len(cams)))
         self.tiles = []
         for i, c in enumerate(cams):
             tile = Tile(self, c)
+            left = i % cols == 0
+            right = i % cols == cols - 1 or i == len(cams) - 1
+            top = i < cols
+            bottom = i + cols >= len(cams)
+            tile.corners = (
+                left and top,
+                right and top,
+                left and bottom,
+                right and bottom,
+            )
             tile.set_full(bool(self.full))
             g.addWidget(tile, i // cols, i % cols)
             self.tiles.append(tile)
@@ -341,6 +420,19 @@ class App(QWidget):
         self.count.setText(f"{n} de {len(self.cams)} online")
         for tile in self.tiles:
             tile.update_frame()
+        grid = self.board.layout()
+        ratios = {
+            round(t.image.width() / t.image.height(), 2) for t in self.tiles if t.image
+        }
+        ratio = (
+            sum(ratios) / len(ratios)
+            if ratios and max(ratios) - min(ratios) < 0.03
+            else None
+        )
+        if grid.ratio != ratio:
+            grid.ratio = ratio
+            grid.invalidate()
+            grid.activate()
 
     def store_camera(self, id, name, changed):
         if id in self.cams:
@@ -448,6 +540,9 @@ class App(QWidget):
 
     def details(self):
         row = self.record()
+        suffix = " · " + row[3] if row else ""
+        self.owner_btn.setText("Proprietário" + suffix)
+        self.fipe.setText("Veículo e FIPE" + suffix)
         self.owner_btn.setEnabled(bool(row))
         self.fipe.setEnabled(bool(row))
         self.detail.setText(
@@ -481,6 +576,39 @@ class App(QWidget):
             except Exception:
                 self.notify("Falha ao excluir a chave.")
 
+    def change_theme(self, light):
+        self.prefs.setValue("light", light)
+        self.prefs.sync()
+        apply_theme(QApplication.instance(), light)
+        self.refresh_icons()
+        self.list.viewport().update()
+        for tile in self.tiles:
+            tile.update()
+
+    def refresh_icons(self):
+        accent = "#087662" if self.light.isChecked() else MINT
+        self.logo.setPixmap(icon("video", accent).pixmap(26, 26))
+        self.settings.setIcon(icon("settings", accent if self.release else None))
+        for action, name in [
+            (self.alert, "bell" if self.alerts else "bell-off"),
+            (self.side, "panel-right-close" if self.panel else "panel-right-open"),
+            (self.prev, "chevron-left"),
+            (self.next, "chevron-right"),
+            (self.search_icon, "search"),
+            (self.watch_action, "bell"),
+            (self.up, "refresh-cw"),
+            (self.excel, "download"),
+            (self.owner_btn, "user-round"),
+            (self.fipe, "car"),
+        ]:
+            action.setIcon(icon(name))
+
+    def show_settings(self):
+        anchor = self.settings.rect().bottomRight()
+        anchor.setX(anchor.x() - self.options.sizeHint().width())
+        anchor.setY(anchor.y() + 8)
+        self.options.popup(self.settings.mapToGlobal(anchor))
+
     def export(self):
         path, _ = QFileDialog.getSaveFileName(
             self, "Exportar Excel", "Passagens.xlsx", "Excel (*.xlsx)"
@@ -510,6 +638,7 @@ class App(QWidget):
 
     def check_update(self, quiet=False):
         self.up.setEnabled(False)
+        self.up.setText("Verificando…")
 
         def run():
             try:
@@ -521,8 +650,16 @@ class App(QWidget):
 
     def offer(self, r, quiet):
         self.up.setEnabled(True)
-        self.up.setFixedWidth(146 if r else 36)
-        self.up.setText("Atualizar " + r["version"] if r else "")
+        self.up.setText(
+            "Atualizar para " + r["version"] if r else "Verificar atualizações"
+        )
+        self.release = r
+        self.refresh_icons()
+        self.settings.setToolTip(
+            "Configurações · Atualização disponível" if r else "Configurações"
+        )
+        if quiet and r:
+            self.notify("Atualização disponível em Configurações")
         if quiet:
             return
         if not r:
@@ -538,6 +675,7 @@ class App(QWidget):
         ):
             return
         self.up.setEnabled(False)
+        self.up.setText("Baixando atualização…")
 
         def run():
             try:
@@ -560,8 +698,16 @@ class App(QWidget):
             kind, v = self.q.get()
             if kind == "detected":
                 self.refresh()
-                if self.alerts:
-                    self.notify(v[1], v[0])
+                self.passage(*v)
+            elif kind == "telegram_error":
+                self.alert.setToolTip(v)
+                self.alert.setIcon(icon("bell", "#e38b35"))
+                if time.monotonic() >= self.priority_until:
+                    self.notify(v)
+                else:
+                    QTimer.singleShot(
+                        9200, lambda text=v: self.notify(text) if self.alive else None
+                    )
             elif kind == "refresh":
                 self.refresh()
             elif kind == "status":
@@ -569,7 +715,7 @@ class App(QWidget):
             elif kind == "release":
                 self.offer(*v)
             elif kind == "progress":
-                self.up.setText(f"{v}%")
+                self.up.setText(f"Baixando atualização · {v}%")
             elif kind == "install":
                 try:
                     if not v:
@@ -580,7 +726,7 @@ class App(QWidget):
                         subprocess.Popen([str(v)])
                 except OSError:
                     self.up.setEnabled(True)
-                    self.up.setText("Tentar de novo")
+                    self.up.setText("Tentar atualizar novamente")
                     self.notify("Falha ao baixar, verificar ou abrir o instalador.")
                 else:
                     self.close()
@@ -591,6 +737,10 @@ class App(QWidget):
 
     def closeEvent(self, event):
         self.alive = False
+        try:
+            self.outbox.put_nowait(None)
+        except queue.Full:
+            pass
         self.timer.stop()
         for cam in self.cams.values():
             cam.running = False
@@ -635,7 +785,7 @@ class App(QWidget):
                         if not visits.accept((c.id, area), f[0], p):
                             continue
                         hist.add(f[0], c.name, p, s)
-                        self.q.put(("detected", (p, c.name)))
+                        self.q.put(("detected", (p, c.name, f[0])))
                         token = os.getenv("PLACAFIPE_BR_TOKEN") or os.getenv(
                             "API_PLACAS_TOKEN"
                         )
