@@ -36,6 +36,32 @@ Se aparecer **Sem sinal**, confira no menu de rede do gravador o endereço local
 * O SQLite fica em `%LOCALAPPDATA%\PlacaMaster\placas.db`. A limpeza diária e na abertura exclui eventos com mais de 100 dias. Para backup feche o aplicativo e copie a pasta de dados. As conexões ficam no cofre de credenciais do usuário do Windows.
 * Restrinja o acesso ao computador, banco e planilhas. Mantenha o RTSP na rede privada. Não publique imagens de clientes, placas, senhas ou tokens em issues.
 
+## Consultar uma vez e salvar por placa
+
+A partir da v0.4.0, o PlacaMaster mantém um cadastro local por placa, separado do histórico de 100 dias. Ao reconhecer um veículo cadastrado, ele reutiliza modelo, ano, tipo, espécie e cor, mesmo após reiniciar o computador. A FIPE e a referência são copiadas para novas passagens somente no mês em que os dados foram salvos. A mudança de mês não dispara uma consulta paga. Confira sempre o mês de referência indicado pelo fornecedor.
+
+### Consulta gratuita assistida pelo PlacaFipe.com
+
+1. Selecione uma passagem e abra **FIPE**. O cadastro local funciona sem chave.
+2. Clique em **Copiar placa e abrir PlacaFipe.com**. O botão copia a placa para a área de transferência e abre a página inicial do [PlacaFipe.com](https://placafipe.com/) no navegador.
+3. Cole com **Ctrl+V**, faça a pesquisa e confira os dados. Transcreva os campos desejados na janela do aplicativo. Para incluir o preço, informe também a referência.
+4. Clique em **Salvar veículo**. O registro selecionado, as passagens sem dados e as futuras leituras aproveitam o cadastro. Para corrigir, edite os campos e salve novamente.
+
+O site gratuito recusou o acesso automatizado no teste (HTTP 403). Não foi encontrada uma API pública dele. Esta opção não extrai o resultado do navegador.
+
+![Cadastro de veículo com dados fictícios](docs/veiculo.png)
+
+### Consulta automática com PlacaFipe.com.br
+
+**Serviço comercial separado.** A [API do domínio .com.br](https://doc.placafipe.com.br/api/getplacafipe.html) exige uma assinatura. Confira os [preços e limites diários](https://placafipe.com.br/solucoes/planos-api) antes de contratar. O aplicativo não inclui assinatura e não contrata serviços.
+
+1. Se optar pelo serviço, obtenha o token do fornecedor. No Windows, procure **Editar as variáveis de ambiente da sua conta** e crie uma variável de usuário chamada `PLACAFIPE_BR_TOKEN` com esse token.
+2. Feche e reabra o PlacaMaster em uma sessão que tenha recebido a variável. Essa configuração ativa o envio automático das placas confirmadas ainda sem cadastro. A chamada usa HTTPS POST para `https://api.placafipe.com.br/getplacafipe` com a placa e o token no corpo JSON. As imagens não são enviadas.
+3. Confira com um veículo conhecido antes de cadastrar todos os canais. Em caso de versões ambíguas, o preço fica vazio. A integração foi testada com respostas simuladas, sem assinatura real.
+4. Para desativar, exclua a variável e reinicie a sessão. Se também existir `API_PLACAS_TOKEN`, o modo automático continuará ativo pelo outro provedor. Remova ambas para desativar as duas integrações. A chave do PlacaFipe.com.br tem prioridade e não há troca automática de fornecedor quando ocorre erro.
+
+Após uma consulta bem-sucedida, mesmo parcial, a placa não volta à fila automática. Para complementar o cadastro, use os campos manuais ou **FIPE → API paga**. Se já houver um preço salvo neste mês, o botão evita repetir a chamada. A seção seguinte descreve a outra integração.
+
 ## Modelo, ano e FIPE pela API Placas
 
 **Opcional e desativada na instalação padrão.** O FastALPR lê os caracteres da placa no computador. A [API Placas](https://apiplacas.com.br/documentacao) é um serviço comercial externo que oferece uma consulta cadastral com FIPE. O PlacaMaster não tem acesso direto ao cadastro oficial de veículos. O proprietário exibido no programa é o nome que o operador digitou.
@@ -44,20 +70,20 @@ Se aparecer **Sem sinal**, confira no menu de rede do gravador o endereço local
 | --- | --- |
 | Monitorar o DVR, reconhecer a placa, contar e exportar | Rede local após o download dos modelos. Sem cobrança da API |
 | Selecionar uma linha | Mostra os dados já salvos. A seleção não dispara consulta |
-| Clicar em **FIPE** e confirmar | Pode enviar a placa selecionada e gerar cobrança |
+| Clicar em **FIPE → API paga** e confirmar | Pode enviar a placa selecionada e gerar cobrança |
 | Habilitar consultas automáticas | Pode gerar cobranças para cada placa diferente reconhecida, inclusive leituras incorretas |
 
 ### Primeira consulta manual
 
 1. Abra o [site da API Placas](https://apiplacas.com.br/), crie sua conta e confira no painel a disponibilidade dos produtos básico e FIPE, os preços, o saldo e as condições de uso. Obtenha o token da sua conta. A assinatura do serviço não acompanha o instalador.
 2. Selecione uma passagem conhecida. Confira os sete caracteres antes de prosseguir.
-3. Clique em **FIPE**. Na primeira vez, informe o token no campo oculto. O programa tenta guardá-lo no cofre do usuário do Windows. A chave é salva antes da confirmação da consulta. Não envie o token em mensagens, prints ou issues.
+3. Clique em **FIPE → API paga**. Na primeira vez, informe o token no campo oculto. O programa tenta guardá-lo no cofre do usuário do Windows. A chave é salva antes da confirmação da consulta. Não envie o token em mensagens, prints ou issues.
 4. Confirme a consulta. Compare a resposta com um veículo conhecido. Verifique no painel do fornecedor o consumo e os blocos retornados.
 5. Para trocar ou excluir a chave manual, clique com o botão direito em **FIPE**. Na próxima consulta, informe a nova chave. Isso não revoga o token no fornecedor nem remove a configuração automática.
 
 ### Modo automático
 
-Ative apenas se desejar consultar todas as novas passagens. No Windows, procure **Editar as variáveis de ambiente da sua conta**, escolha **Nova** em variáveis de usuário e use o nome `API_PLACAS_TOKEN`. Preencha o valor com o token e reabra o programa em uma sessão que tenha recebido a variável. O modo automático usa essa chave também no botão FIPE e tem prioridade sobre a chave manual.
+Ative apenas se desejar consultar automaticamente placas ainda sem cadastro. No Windows, procure **Editar as variáveis de ambiente da sua conta**, escolha **Nova** em variáveis de usuário e use o nome `API_PLACAS_TOKEN`. Preencha o valor com o token e reabra o programa em uma sessão que tenha recebido a variável. O modo automático usa essa chave também no botão FIPE e tem prioridade sobre a chave manual.
 
 Para desligar, exclua a variável e reinicie a sessão do Windows. Variáveis de ambiente podem ser lidas por outros processos do usuário. Prefira o modo manual em computadores compartilhados. O aplicativo não impõe teto de consumo. Defina limites com o fornecedor, se disponíveis.
 
@@ -90,8 +116,8 @@ Esses números se referem a consultas, não ao total de passagens. Se um cliente
 
 - O painel mostra modelo, cor, tipo, espécie, ano, valor e referência quando disponíveis. O campo de ano prioriza o ano-modelo e pode usar o campo genérico de ano quando for o único retornado. Não se deduz a finalidade profissional de um veículo pela câmera.
 - Se a resposta trouxer várias versões na lista FIPE, o aplicativo deixa o valor vazio para evitar uma escolha arbitrária. Um traço indica dado ausente. Confirme a versão, o ano-modelo e o mês de referência antes de usar a cotação.
-- Uma resposta com pelo menos um campo reconhecido é reutilizada por placa durante o mês civil, mesmo que incompleta. Falhas ou respostas vazias não entram nesse cache. Após falha automática, há uma pausa de uma hora para aquela placa. Uma consulta manual permite tentar novamente.
-- O resultado preenche registros da placa que ainda não tinham dados, inclusive passagens antigas. Os registros já preenchidos mantêm a informação anterior. O botão **FIPE** abre a resposta da consulta do mês, que pode diferir do histórico e do Excel. Confira a referência da cotação, pois ela pode ser diferente da data da passagem.
+- Os dados cadastrais são reaproveitados mesmo depois de mudar o mês. Falhas ou respostas vazias não entram nesse cache. Após falha automática, há uma pausa de uma hora para aquela placa. Uma consulta manual permite tentar novamente.
+- O resultado preenche registros da placa que ainda não tinham dados, inclusive passagens antigas. Registros preenchidos mantêm a informação anterior, exceto a passagem selecionada ao salvar. O botão **FIPE** abre o cadastro local, que pode diferir do histórico e do Excel. Confira a referência da cotação, pois ela pode ser diferente da data da passagem.
 - O programa salva os campos interpretados, sem arquivar a resposta completa. A integração foi testada com respostas simuladas. Ainda falta confirmar os campos com uma conta comercial e um veículo conhecido.
 
 ### Diagnóstico
@@ -103,7 +129,7 @@ Esses números se referem a consultas, não ao total de passagens. Se um cliente
 | Vídeo funciona, mas não há registros | Confira se a placa está legível em dois quadros, se a IA está ativa e se o filtro de data está correto |
 | Contagem inesperada | Verifique o agrupamento de cinco minutos, o filtro, o relógio do Windows e a diferença entre passagem e abastecimento |
 | Consulta indisponível | Confira internet, token, saldo e produtos habilitados. Consulte os logs do fornecedor. HTTP 401 indica problema de autenticação e 402 indica saldo insuficiente |
-| FIPE vazia | Confira se o produto está habilitado, se faltam dados ou se há mais de uma versão. Uma resposta parcial pode permanecer em cache até o mês seguinte |
+| FIPE vazia | Confira se o produto está habilitado, se faltam dados ou se há mais de uma versão. Complete o cadastro manualmente ou solicite nova consulta quando não houver cotação salva no mês |
 | Excel não salva | Confira se o filtro tem resultados, se a planilha está fechada e se há permissão de escrita na pasta escolhida |
 
 ## Atualizações e recuperação
