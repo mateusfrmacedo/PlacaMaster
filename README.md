@@ -36,11 +36,62 @@ Se aparecer **Sem sinal**, confira no menu de rede do gravador o endereço local
 * O SQLite fica em `%LOCALAPPDATA%\PlacaMaster\placas.db`. A limpeza diária e na abertura exclui eventos com mais de 100 dias. Para backup feche o aplicativo e copie a pasta de dados. As conexões ficam no cofre de credenciais do usuário do Windows.
 * Restrinja o acesso ao computador, banco e planilhas. Mantenha o RTSP na rede privada. Não publique imagens de clientes, placas, senhas ou tokens em issues.
 
-## Consulta opcional de veículos
+## Modelo, ano e FIPE pela API Placas
 
-Desativada por padrão. Para habilitar, configure a variável de ambiente de usuário `API_PLACAS_TOKEN` no Windows com sua chave da [API Placas](https://apiplacas.com.br/documentacao) e reabra o programa. Isso autoriza o envio automático das novas placas aceitas à rota `basico-fipe`. Consulte os preços e as condições de tratamento de dados antes de ativar. Para desligar, remova a variável e reinicie o aplicativo.
+**Opcional e desativada na instalação padrão.** O FastALPR lê os caracteres da placa no computador. A [API Placas](https://apiplacas.com.br/documentacao) é um serviço comercial externo que oferece uma consulta cadastral com FIPE. O PlacaMaster não tem acesso direto ao cadastro oficial de veículos. O proprietário exibido no programa é o nome que o operador digitou.
 
-A aplicação reaproveita os dados encontrados no mesmo mês. Pode haver novas cobranças após falhas ou respostas vazias. Modelo, cor, tipo, espécie, ano e FIPE dependem do retorno. Havendo múltiplas versões na lista FIPE o valor fica em branco. A cotação salva é a da consulta, sem atualização retroativa. O sistema não infere uso profissional pela imagem. Integração experimental sem validação com chave comercial.
+| Operação | Internet e custo |
+| --- | --- |
+| Monitorar o DVR, reconhecer a placa, contar e exportar | Rede local após o download dos modelos. Sem cobrança da API |
+| Selecionar uma linha | Mostra os dados já salvos. A seleção não dispara consulta |
+| Clicar em **FIPE** e confirmar | Pode enviar a placa selecionada e gerar cobrança |
+| Habilitar consultas automáticas | Pode gerar cobranças para cada placa diferente reconhecida, inclusive leituras incorretas |
+
+### Primeira consulta manual
+
+1. Abra o [site da API Placas](https://apiplacas.com.br/), crie sua conta e confira no painel a disponibilidade dos produtos básico e FIPE, os preços, o saldo e as condições de uso. Obtenha o token da sua conta. A assinatura do serviço não acompanha o instalador.
+2. Selecione uma passagem conhecida. Confira os sete caracteres antes de prosseguir.
+3. Clique em **FIPE**. Na primeira vez, informe o token no campo oculto. O programa tenta guardá-lo no cofre do usuário do Windows. A chave é salva antes da confirmação da consulta. Não envie o token em mensagens, prints ou issues.
+4. Confirme a consulta. Compare a resposta com um veículo conhecido. Verifique no painel do fornecedor o consumo e os blocos retornados.
+5. Para trocar ou excluir a chave manual, clique com o botão direito em **FIPE**. Na próxima consulta, informe a nova chave. Isso não revoga o token no fornecedor nem remove a configuração automática.
+
+### Modo automático
+
+Ative apenas se desejar consultar todas as novas passagens. No Windows, procure **Editar as variáveis de ambiente da sua conta**, escolha **Nova** em variáveis de usuário e use o nome `API_PLACAS_TOKEN`. Preencha o valor com o token e reabra o programa em uma sessão que tenha recebido a variável. O modo automático usa essa chave também no botão FIPE e tem prioridade sobre a chave manual.
+
+Para desligar, exclua a variável e reinicie a sessão do Windows. Variáveis de ambiente podem ser lidas por outros processos do usuário. Prefira o modo manual em computadores compartilhados. O aplicativo não impõe teto de consumo. Defina limites com o fornecedor, se disponíveis.
+
+### O que é enviado e como é cobrado
+
+A integração usa `GET https://wdapi2.com.br/v3/basico-fipe/{placa}` por HTTPS com `Authorization: Bearer <token>`. O aplicativo envia a placa normalizada e a autenticação. As imagens, o nome cadastrado, os horários, as credenciais do DVR e as marcações de abastecimento ficam fora da requisição.
+
+Segundo a [documentação de cobrança e erros](https://apiplacas.com.br/documentacao), a rota combinada pode consumir **dois blocos**. O custo da parte FIPE depende da configuração da chave. Confira os valores no painel antes de habilitar a consulta automática. Para estimar o orçamento mensal, multiplique o número esperado de placas distintas pelo custo combinado informado pelo fornecedor e considere tentativas adicionais. A aplicação não consulta o saldo nem mostra preços.
+
+### Como interpretar o resultado
+
+- O painel mostra modelo, cor, tipo, espécie, ano, valor e referência quando disponíveis. O campo de ano prioriza o ano-modelo e pode usar o campo genérico de ano quando for o único retornado. Não se deduz a finalidade profissional de um veículo pela câmera.
+- Se a resposta trouxer várias versões na lista FIPE, o aplicativo deixa o valor vazio para evitar uma escolha arbitrária. Um traço indica dado ausente. Confirme a versão, o ano-modelo e o mês de referência antes de usar a cotação.
+- Uma resposta com pelo menos um campo reconhecido é reutilizada por placa durante o mês civil, mesmo que incompleta. Falhas ou respostas vazias não entram nesse cache. Após falha automática, há uma pausa de uma hora para aquela placa. Uma consulta manual permite tentar novamente.
+- O resultado preenche registros da placa que ainda não tinham dados, inclusive passagens antigas. Os registros já preenchidos mantêm a informação anterior. O botão **FIPE** abre a resposta da consulta do mês, que pode diferir do histórico e do Excel. Confira a referência da cotação, pois ela pode ser diferente da data da passagem.
+- O programa salva os campos interpretados, sem arquivar a resposta completa. A integração foi testada com respostas simuladas. Ainda falta confirmar os campos com uma conta comercial e um veículo conhecido.
+
+### Diagnóstico
+
+| Sintoma | Verificação |
+| --- | --- |
+| A IA não inicia | Na primeira execução, confira internet e permissão para baixar os modelos. O aplicativo tenta novamente em 60 segundos |
+| Grade sem sinal | Confira IP, porta, canal, usuário, senha, fluxo, rede local e permissões do DVR |
+| Vídeo funciona, mas não há registros | Confira se a placa está legível em dois quadros, se a IA está ativa e se o filtro de data está correto |
+| Contagem inesperada | Verifique o agrupamento de cinco minutos, o filtro, o relógio do Windows e a diferença entre passagem e abastecimento |
+| Consulta indisponível | Confira internet, token, saldo e produtos habilitados. Consulte os logs do fornecedor. HTTP 401 indica problema de autenticação e 402 indica saldo insuficiente |
+| FIPE vazia | Confira se o produto está habilitado, se faltam dados ou se há mais de uma versão. Uma resposta parcial pode permanecer em cache até o mês seguinte |
+| Excel não salva | Confira se o filtro tem resultados, se a planilha está fechada e se há permissão de escrita na pasta escolhida |
+
+## Atualizações e recuperação
+
+Feche todas as instâncias antes de atualizar. Faça uma cópia da pasta de dados e execute o novo instalador com a mesma conta do Windows. A instalação fica em `%LOCALAPPDATA%\Programs\PlacaMaster`. Os dados e as credenciais são separados dos arquivos do programa. O backup do SQLite não inclui senhas. Em outro computador, cadastre novamente as conexões.
+
+O histórico local não é criptografado pelo aplicativo. Proteja a pasta, as cópias de segurança e os arquivos Excel. A limpeza automática do banco não remove planilhas exportadas, backups nem nomes cadastrados. Revise a necessidade e as permissões de acesso a esses dados antes de operar no posto.
 
 ## Validação no posto
 
@@ -59,3 +110,16 @@ python -m venv .venv
 ```
 
 O teste do aplicativo usa imagens sintéticas e banco temporário. O fluxo Windows empacota com PyInstaller e testa o executável antes de publicar tags de versão. Confira as licenças das dependências e dos pesos dos modelos antes de distribuir ou implantar comercialmente.
+
+## Estrutura do projeto
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| [app.py](app.py) | Interface Tk, conexões RTSP, processamento em segundo plano e consultas |
+| [core.py](core.py) | Validação brasileira, visitas, banco SQLite, Excel e interpretação da API |
+| [badges.py](badges.py) | Composição das miniaturas com os dois PNGs da raiz |
+| [test_core.py](test_core.py) e [test_api.py](test_api.py) | Testes de regras e respostas simuladas sem usar créditos |
+| [setup.iss](setup.iss) | Instalador Inno Setup por usuário |
+| [Windows](.github/workflows/windows.yml) | Compilação, teste do executável, instalação silenciosa, teste após instalação e publicação |
+
+Veja os [testes no GitHub Actions](https://github.com/mateusfrmacedo/PlacaMaster/actions) e as [versões publicadas](https://github.com/mateusfrmacedo/PlacaMaster/releases). Para relatar um problema, informe versão do Windows, versão do aplicativo, modelo do DVR, canal, fluxo e o sintoma. Oculte dados de clientes e credenciais.
