@@ -1,7 +1,7 @@
 [Setup]
 AppId=PlacaMaster
 AppName=PlacaMaster
-AppVersion=0.6.2
+AppVersion=0.6.3
 DefaultDirName={localappdata}\Programs\PlacaMaster
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
@@ -12,6 +12,7 @@ OutputBaseFilename=PlacaMaster-Setup
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=assets\PlacaMaster.ico
 UninstallDisplayIcon={app}\PlacaMaster.exe
 
 [Files]

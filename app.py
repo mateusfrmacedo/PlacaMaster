@@ -89,6 +89,13 @@ class App:
     def __init__(self, r):
         self.r = r
         r.title("PlacaMaster " + updater.VERSION)
+        if sys.platform == "win32":
+            icon = Image.open(Path(__file__).parent / "assets" / "PlacaMaster.png")
+            self.icons = [
+                ImageTk.PhotoImage(icon.resize((n, n), Image.Resampling.LANCZOS))
+                for n in (16, 32, 48, 64, 256)
+            ]
+            r.iconphoto(True, *self.icons)
         r.geometry("1360x800")
         r.minsize(930, 580)
         r.configure(bg=BG)

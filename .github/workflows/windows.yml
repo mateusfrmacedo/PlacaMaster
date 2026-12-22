@@ -24,7 +24,7 @@ jobs:
           (Get-Content setup.iss) -replace '^AppVersion=.*', "AppVersion=$version" | Set-Content setup.iss
       - run: python -m pip install -r requirements.txt pyinstaller
       - run: python -m unittest
-      - run: pyinstaller --noconfirm --windowed --add-data "placa-antiga.png:." --add-data "placa-mercosul.png:." --name PlacaMaster --collect-all fast_plate_ocr --collect-all open_image_models --collect-all fast_alpr --collect-all onnxruntime --hidden-import keyring.backends.Windows app.py
+      - run: pyinstaller --noconfirm --windowed --icon assets/PlacaMaster.ico --add-data "assets/PlacaMaster.png:assets" --add-data "placa-antiga.png:." --add-data "placa-mercosul.png:." --name PlacaMaster --collect-all fast_plate_ocr --collect-all open_image_models --collect-all fast_alpr --collect-all onnxruntime --hidden-import keyring.backends.Windows app.py
       - shell: pwsh
         run: |
           $p = Start-Process dist/PlacaMaster/PlacaMaster.exe -ArgumentList '--test' -PassThru

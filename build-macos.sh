@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 test "$(uname -m)" = arm64
 version="$(python -c 'from version import VERSION; print(VERSION)')"
-python -m PyInstaller --noconfirm --windowed --target-arch arm64 \
+python -m PyInstaller --noconfirm --windowed --icon assets/PlacaMaster.icns --target-arch arm64 \
   --osx-bundle-identifier com.mateusfrmacedo.PlacaMaster \
   --add-data "placa-antiga.png:." --add-data "placa-mercosul.png:." \
   --collect-all fast_plate_ocr --collect-all open_image_models \
