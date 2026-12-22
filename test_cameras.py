@@ -53,3 +53,15 @@ class CameraTests(TestCase):
                     LookupError
                 ):
                     c.capture(source)
+
+    def test_preview_cleanup(self):
+        for success in (True, False):
+            with patch.object(c, "capture") as open_camera:
+                stream = open_camera.return_value
+                stream.read.return_value = (success, "frame")
+                if success:
+                    self.assertEqual(c.preview("test"), "frame")
+                else:
+                    with self.assertRaises(ValueError):
+                        c.preview("test")
+                stream.release.assert_called_once()

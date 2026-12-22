@@ -140,3 +140,15 @@ def capture(source):
     if not device:
         raise LookupError("Dispositivo desconectado")
     return cv2.VideoCapture(device.index, device.backend)
+
+
+def preview(source):
+    """Lê apenas o primeiro quadro, sem registrar passagem ou executar OCR."""
+    cap = capture(source)
+    try:
+        ok, image = cap.read()
+        if not ok or image is None:
+            raise ValueError("Sem vídeo")
+        return image
+    finally:
+        cap.release()

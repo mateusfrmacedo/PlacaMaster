@@ -105,6 +105,12 @@ class App:
         style.configure("TButton", padding=8, background="#263950")
         style.map("TButton", background=[("active", "#365879")])
         style.configure(
+            "Primary.TButton", background=MINT, foreground=BG, padding=(14, 8)
+        )
+        style.map("Primary.TButton", background=[("active", "#84efd4")])
+        style.configure("TEntry", padding=6, insertcolor=TEXT)
+        style.configure("TCombobox", padding=5, arrowcolor=TEXT)
+        style.configure(
             "Treeview", rowheight=52, background=BG, fieldbackground=BG, foreground=TEXT
         )
         style.configure("Treeview.Heading", background=CARD, foreground=MINT)
@@ -289,12 +295,16 @@ class App:
         body = ttk.Frame(box)
         body.grid(row=2, columnspan=2, sticky="ew", pady=7)
         body.columnconfigure(1, weight=1)
+        feedback = tk.Label(box, bg=CARD, fg=MINT, wraplength=390, justify="left")
+        feedback.grid(row=3, columnspan=2, sticky="ew")
         entries = []
         choices = []
         picker = None
 
         def render(*_):
             nonlocal picker, choices
+            feedback.config(text="", image="")
+            feedback.photo = None
             for child in body.winfo_children():
                 child.destroy()
             entries.clear()
@@ -343,7 +353,7 @@ class App:
                 toggle.pack(side="left", padx=5)
                 ttk.Label(
                     body,
-                    text="Use o endereço completo exibido pelo app do celular.",
+                    text="No celular, inicie a transmissão. Cole aqui a URL com rtsp://.",
                     wraplength=395,
                 ).grid(row=2, columnspan=2, sticky="w", pady=9)
             else:
@@ -408,17 +418,72 @@ class App:
                 del self.cams[id]
                 finish()
 
+        def get_source():
+            uid = None
+            if combo.get() in (USB, IPHONE) and picker.current() >= 0:
+                uid = choices[picker.current()].uid
+            return encode(combo.get(), [e.get() for e in entries], uid)
+
+        def test_video():
+            try:
+                source = get_source()
+            except ValueError as exc:
+                feedback.config(text=str(exc), fg="#ffba86", image="")
+                return
+            feedback.config(text="Conectando…", fg=TEXT, image="")
+            test_btn.configure(state="disabled")
+            result = queue.Queue()
+
+            def read():
+                try:
+                    result.put(cameras.preview(source))
+                except Exception:
+                    result.put(None)
+
+            def show_result():
+                if result.empty():
+                    w.after(100, show_result)
+                    return
+                test_btn.configure(state="normal")
+                frame = result.get()
+                try:
+                    current = get_source()
+                except ValueError:
+                    current = None
+                if current != source:
+                    feedback.config(text="", image="")
+                    return
+                if frame is None:
+                    hint = (
+                        "Confira a URL, a rede e a transmissão no celular."
+                        if combo.get() == RTSP
+                        else "Confira os dados e o acesso à câmera."
+                    )
+                    feedback.config(text="Sem vídeo. " + hint, fg="#ffba86")
+                    return
+                h, width = frame.shape[:2]
+                image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                image.thumbnail((360, 175))
+                feedback.photo = ImageTk.PhotoImage(image)
+                feedback.config(
+                    image=feedback.photo,
+                    text=f"Vídeo recebido  ·  {width} × {h}",
+                    compound="top",
+                    fg=MINT,
+                )
+
+            start(read)
+            w.after(100, show_result)
+
         def save():
             n = name.get().strip()
             try:
                 if not n:
                     raise ValueError("Informe um nome para a câmera.")
-                uid = None
-                if combo.get() in (USB, IPHONE) and picker.current() >= 0:
-                    uid = choices[picker.current()].uid
-                source = encode(combo.get(), [e.get() for e in entries], uid)
+                source = get_source()
             except ValueError as exc:
-                return messagebox.showerror("Confira os dados", str(exc), parent=w)
+                feedback.config(text=str(exc), fg="#ffba86", image="")
+                return
             try:
                 keyring.set_password("PlacaMaster", id, source)
             except Exception:
@@ -431,10 +496,14 @@ class App:
 
         if cam:
             ttk.Button(box, text="Remover", command=remove).grid(
-                row=3, column=0, sticky="w"
+                row=4, column=0, sticky="w"
             )
-        ttk.Button(box, text="Salvar", command=save).grid(
-            row=3, column=1, sticky="e", pady=(8, 0)
+        actions = ttk.Frame(box)
+        actions.grid(row=4, column=1, sticky="e", pady=(10, 0))
+        test_btn = ttk.Button(actions, text="Testar conexão", command=test_video)
+        test_btn.pack(side="left", padx=8)
+        ttk.Button(actions, text="Salvar", command=save, style="Primary.TButton").pack(
+            side="left"
         )
         name.focus_set()
 
