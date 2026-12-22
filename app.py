@@ -31,13 +31,10 @@ from tkinter import ttk, messagebox, filedialog
 import cv2, keyring
 import cameras
 import zoom
+from theme import BG, CARD, TEXT, MINT, FONT, controls as apply_theme
 from PIL import Image, ImageTk
 from core import History, url, read_plate, lookup, FIELDS, json, datetime
 
-BG = "#0b111b"
-CARD = "#172333"
-TEXT = "#eff5ff"
-MINT = "#56e0bd"
 ROOT = (
     Path.home() / "Library" / "Application Support"
     if sys.platform == "darwin"
@@ -105,20 +102,13 @@ class App:
         style.theme_use("clam")
         style.configure(
             ".",
-            font=("Segoe UI", 10),
+            font=(FONT, 11),
             background=CARD,
             foreground=TEXT,
             fieldbackground=BG,
             bordercolor=CARD,
         )
-        style.configure("TButton", padding=8, background="#263950")
-        style.map("TButton", background=[("active", "#365879")])
-        style.configure(
-            "Primary.TButton", background=MINT, foreground=BG, padding=(14, 8)
-        )
-        style.map("Primary.TButton", background=[("active", "#84efd4")])
-        style.configure("TEntry", padding=6, insertcolor=TEXT)
-        style.configure("TCombobox", padding=5, arrowcolor=TEXT)
+        self.full_icon = apply_theme(r, style)
         style.configure(
             "Treeview", rowheight=52, background=BG, fieldbackground=BG, foreground=TEXT
         )
@@ -142,36 +132,36 @@ class App:
         self.period = ""
         self.day = datetime.now().date()
         self.focus = None
-        bar = tk.Frame(r, bg=BG)
+        self.topbar = bar = tk.Frame(r, bg=BG)
         bar.pack(fill="x", padx=14, pady=14)
-        tk.Label(
-            bar, text="PlacaMaster", bg=BG, fg=MINT, font=("Segoe UI", 19, "bold")
-        ).pack(side="left", padx=8)
+        tk.Label(bar, text="PlacaMaster", bg=BG, fg=MINT, font=(FONT, 19, "bold")).pack(
+            side="left", padx=8
+        )
         self.status = tk.Label(bar, text="Iniciando IA…", bg=BG, fg=TEXT)
         self.status.pack(side="left")
 
-        def button(parent, label, fn):
-            ttk.Button(parent, text=label, command=fn).pack(side="right", padx=3)
+        def button(parent, label, fn, style="Bar.TButton"):
+            widget = ttk.Button(parent, text=label, command=fn, style=style)
+            widget.pack(side="right", padx=4)
+            return widget
 
-        button(bar, "+ Câmera", self.setup)
-        button(bar, "Grade", lambda: self.grid(None))
+        button(bar, "+ Câmera", self.setup, "Add.TButton")
+        self.panel_btn = button(bar, "Ocultar painel", self.toggle_panel)
         button(bar, "Excel", self.export)
         self.update_btn = ttk.Button(
-            bar, text="Atualizações", command=self.check_update
+            bar, text="Atualizações", command=self.check_update, style="Bar.TButton"
         )
         self.update_btn.pack(side="right", padx=3)
         self.release = None
         self.busy = False
         if getattr(sys, "frozen", False) and "--test" not in sys.argv:
             r.after(5000, self.periodic_check)
-        side = ttk.Frame(r, padding=12, width=428)
+        self.sidebar = side = ttk.Frame(r, padding=12, width=428)
         side.pack(side="right", fill="y", padx=(0, 14), pady=(0, 14))
         side.pack_propagate(False)
         top = ttk.Frame(side)
         top.pack(fill="x")
-        ttk.Label(top, text="Passagens", font=("Segoe UI", 15, "bold")).pack(
-            side="left"
-        )
+        ttk.Label(top, text="Passagens", font=(FONT, 15, "bold")).pack(side="left")
         self.range = ttk.Combobox(
             top,
             state="readonly",
@@ -183,7 +173,9 @@ class App:
         self.range.bind("<<ComboboxSelected>>", self.choose)
         self.period = self.day.isoformat()
         self.range_index = 0
-        ttk.Label(side, text="Placa ou proprietário").pack(anchor="w", pady=(10, 3))
+        ttk.Label(side, text="Buscar placa ou proprietário").pack(
+            anchor="w", pady=(10, 3)
+        )
         self.search = ttk.Entry(side)
         self.search.pack(fill="x")
         self.search.bind("<KeyRelease>", self.reset)
@@ -224,7 +216,8 @@ class App:
         self.tree.bind("<Double-Button-1>", self.filter_plate)
         self.wall = tk.Frame(r, bg=BG)
         self.wall.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-        r.bind("<Escape>", lambda e: self.grid(None))
+        self.panel_visible = True
+        r.bind("<Escape>", lambda e: self.grid(None) if self.focus else None)
         self.grid(None)
         self.refresh()
         self.clean()
@@ -264,6 +257,10 @@ class App:
 
     def camera_menu(self, event, cam):
         menu = tk.Menu(self.r, tearoff=False)
+        menu.add_command(
+            label="Sair da tela cheia" if self.focus else "Tela cheia",
+            command=lambda: self.grid(None if self.focus else cam),
+        )
         menu.add_command(
             label="Zoom e área de leitura", command=lambda: self.edit_area(cam)
         )
@@ -316,7 +313,7 @@ class App:
             )
             e = ttk.Entry(parent, width=38, show="*" if hidden else "")
             e.insert(0, value)
-            e.grid(row=i, column=1, sticky="ew")
+            e.grid(row=i, column=1, sticky="ew", pady=4)
             return e
 
         name = field(box, 0, "Nome", cam.name if cam else "")
@@ -542,8 +539,28 @@ class App:
         )
         name.focus_set()
 
+    def toggle_panel(self):
+        self.panel_visible = not self.panel_visible
+        self.panel_btn.configure(
+            text="Ocultar painel" if self.panel_visible else "Mostrar painel"
+        )
+        self.arrange()
+
+    def arrange(self):
+        self.wall.pack_forget()
+        self.sidebar.pack_forget()
+        if self.focus:
+            self.topbar.pack_forget()
+            self.wall.pack(fill="both", expand=True)
+        else:
+            self.topbar.pack(fill="x", padx=14, pady=14)
+            if self.panel_visible:
+                self.sidebar.pack(side="right", fill="y", padx=(0, 14), pady=(0, 14))
+            self.wall.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
     def grid(self, focus):
         self.focus = focus
+        self.arrange()
         self.r.attributes("-fullscreen", bool(focus))
         for child in self.wall.winfo_children():
             child.destroy()
@@ -552,7 +569,10 @@ class App:
         board.pack(fill="both", expand=True)
         if not self.cams:
             ttk.Button(
-                board, text="+  Conectar primeira câmera", command=self.setup
+                board,
+                text="+  Conectar primeira câmera",
+                command=self.setup,
+                style="Add.TButton",
             ).place(relx=0.5, rely=0.5, anchor="center")
             return
         cams = [focus] if focus else list(self.cams.values())
@@ -562,13 +582,25 @@ class App:
             board.rowconfigure(y, weight=1, uniform="a")
             board.columnconfigure(x, weight=1, uniform="b")
             tile = tk.Frame(board, bg=CARD)
-            tile.grid(row=y, column=x, sticky="nsew", padx=4, pady=4)
+            tile.grid(
+                row=y,
+                column=x,
+                sticky="nsew",
+                padx=0 if focus else 4,
+                pady=0 if focus else 4,
+            )
             tile.pack_propagate(False)
             bar = tk.Frame(tile, bg=CARD)
-            bar.pack(fill="x")
+            if not focus:
+                bar.pack(fill="x")
             options = tk.Label(bar, text="  •••  ", bg=CARD, fg=TEXT, cursor="hand2")
             options.pack(side="right", ipady=4)
             options.bind("<Button-1>", lambda e, c=c: self.camera_menu(e, c))
+            expand = tk.Label(
+                bar, image=self.full_icon, bg=CARD, cursor="hand2", padx=4
+            )
+            expand.pack(side="right", padx=4)
+            expand.bind("<Button-1>", lambda e, c=c: self.grid(c))
             zoom_button = tk.Label(
                 bar, text="Zoom", bg=CARD, fg=TEXT, cursor="hand2", padx=6
             )
@@ -577,10 +609,40 @@ class App:
             title = tk.Label(bar, bg=CARD, fg=MINT, cursor="hand2")
             title.bind("<Button-1>", lambda e, c=c: self.rename(c))
             title.pack(side="left")
-            v = tk.Label(tile, bg="#05090e", fg=TEXT, cursor="hand2")
+            v = tk.Label(
+                tile,
+                bg="#05090e",
+                fg=TEXT,
+                cursor="hand2",
+                bd=0,
+                padx=0,
+                pady=0,
+                highlightthickness=0,
+            )
             v.zoom_button = zoom_button
             v.pack(fill="both", expand=True)
             v.bind("<Double-Button-1>", lambda e, c=c: self.grid(None if focus else c))
+            v.bind("<Button-3>", lambda e, c=c: self.camera_menu(e, c))
+            if sys.platform == "darwin":
+                v.bind("<Button-2>", lambda e, c=c: self.camera_menu(e, c))
+            if focus:
+                exit_btn = ttk.Button(
+                    tile,
+                    text="Sair da tela cheia   Esc",
+                    style="Bar.TButton",
+                    command=lambda: self.grid(None),
+                )
+
+                def reveal(event=None):
+                    if getattr(v, "hide_job", None):
+                        v.after_cancel(v.hide_job)
+                    exit_btn.place(relx=1, x=-18, y=16, anchor="ne")
+                    v.hide_job = v.after(2200, exit_btn.place_forget)
+
+                v.bind("<Motion>", reveal)
+                exit_btn.bind("<Enter>", lambda e: v.after_cancel(v.hide_job))
+                exit_btn.bind("<Leave>", reveal)
+                reveal()
             self.tiles[c] = (title, v)
 
     def periodic_check(self):
@@ -1104,6 +1166,14 @@ if __name__ == "__main__":
             r.update()
             ui.tick()
             assert len(ui.tiles) == 12
+            ui.toggle_panel()
+            assert not ui.sidebar.winfo_manager()
+            ui.toggle_panel()
+            ui.grid(ui.cams[0])
+            assert not ui.sidebar.winfo_manager() and not ui.topbar.winfo_manager()
+            ui.grid(None)
+            r.update()
+            assert ui.sidebar.winfo_manager() == "pack"
             editor = ui.edit_area(ui.cams[0])
             r.update()
             editor.canvas.event_generate("<ButtonPress-1>", x=10, y=10)

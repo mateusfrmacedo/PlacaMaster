@@ -10,7 +10,7 @@ Capturas feitas no macOS com o aplicativo em modo de demonstração, dados fict�
 
 ## Zoom e área de leitura
 
-Clique em **Zoom** acima do vídeo, na grade ou em tela cheia. O editor mostra um quadro congelado da imagem inteira. Arraste para marcar um retângulo e clique em **Aplicar**. O vídeo ao vivo passa a mostrar o recorte e o FastALPR só recebe os pixels dessa área na resolução original. As outras câmeras continuam funcionando normalmente.
+Clique em **Zoom** acima do vídeo na grade. Em tela cheia, clique com o botão direito no vídeo e escolha **Zoom e área de leitura**. O editor mostra um quadro congelado da imagem inteira. Arraste para marcar um retângulo e clique em **Aplicar**. O vídeo ao vivo passa a mostrar o recorte e o FastALPR só recebe os pixels dessa área na resolução original. As outras câmeras continuam funcionando normalmente.
 
 - Deixe espaço para a placa inteira aparecer em pelo menos dois quadros. O zoom digital não recupera detalhes perdidos por desfoque ou baixa resolução.
 - **Zoom ✓** indica uma área ativa. Clique de novo para refazer a seleção. **Cancelar** ou **Esc** mantém o recorte anterior.
@@ -60,7 +60,7 @@ Para as integrações pagas, as variáveis de ambiente descritas abaixo precisam
 4. Em **Fonte**, escolha **Intelbras**. Informe IP ou IP com porta, usuário, senha, canal e fluxo. Exemplo de endereço fictício `192.168.1.20:554`. Para um DVR/NVR repita o endereço e varie o canal de 1 em diante. Para câmeras IP individuais use o endereço de cada uma e normalmente o canal 1. Confirme o RTSP e a porta no aparelho. [Padrão de URL Intelbras](https://forum.intelbras.com.br/viewtopic.php?t=56068).
 5. Comece com fluxo 0 (principal). O fluxo 1 (extra) reduz a carga, mas pode perder detalhes da placa. Verifique os dois se necessário. Clique no nome acima do vídeo ou use **••• → Renomear** para mudar o nome sem alterar a conexão. Os nomes dos prints são exemplos. Passagens anteriores conservam o nome da época. Use **••• → Configurar** para recadastrar ou remover uma câmera. A remoção preserva o histórico.
 
-Dê dois cliques no vídeo para ampliar uma câmera em tela cheia com a lista lateral. Volte com **Esc** ou **Grade**. Todas continuam em análise. Mantenha o programa aberto e o computador ligado, sem suspensão. A aplicação não grava vídeos e não recupera passagens durante interrupções.
+Clique no ícone de expandir ao lado de **Zoom** ou dê dois cliques no vídeo para ocupar a tela inteira. O painel e a barra superior ficam ocultos. Mova o ponteiro para mostrar o botão de saída, pressione **Esc** ou dê outro duplo clique para voltar. Na grade, use **Ocultar painel** para dar mais espaço a todas as câmeras. Todas continuam em análise. Mantenha o programa aberto e o computador ligado, sem suspensão. A aplicação não grava vídeos e não recupera passagens durante interrupções.
 
 ![Configuração da câmera](docs/camera.png)
 
