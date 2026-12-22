@@ -26,9 +26,22 @@ Cada nova passagem confirmada de uma placa da lista gera um aviso de nove segund
 4. Clique em **Enviar teste**. Esse botão envia uma mensagem sem dados de veículos ao destino indicado, mesmo antes de salvar. Confira o recebimento e clique em **Salvar**.
 5. Para interromper novos envios, desmarque a opção e salve. O token permanece no cofre do sistema. Para invalidá-lo, use o BotFather. Um token novo substitui o anterior ao salvar.
 
-A integração usa [sendMessage da API oficial](https://core.telegram.org/bots/api#sendmessage) e transmite placa, nome da câmera, data e hora local ao Telegram. Evite dados pessoais no nome da câmera. Imagens, proprietário e FIPE ficam fora da mensagem. A limpeza do histórico local não apaga mensagens no Telegram. Defina quem pode acessar o canal e por quanto tempo manter as mensagens.
+### Fotos dos alertas
 
-O envio ocorre em segundo plano. Se falhar, confira a rede, o token, o ID e a permissão de publicação. A fila é temporária e não há reenvio automático. A lista e o canal ficam em `interface.ini` junto ao banco local. Proteja essa pasta.
+Em **Configurações → Alertas de placas e Telegram**, escolha as opções e clique em **Salvar**. Se o canal já estava ativo na v0.9.0, habilite o envio de fotos manualmente. Para novas configurações, o envio de foto e o destaque vêm marcados. É preciso ativar o Telegram e cadastrar uma placa para enviar alertas. **Enviar teste** envia apenas texto.
+
+| Opção | Efeito |
+|---|---|
+| Enviar foto completa ao Telegram | Envia o quadro que confirmou a placa, inclusive a área fora do zoom. O enquadramento depende da posição da câmera. |
+| Destacar a placa em verde | Desenha um retângulo na cópia enviada ou salva, sem alterar o vídeo. |
+| Salvar fotos dos alertas no histórico | Guarda localmente os JPEGs das placas da lista, mesmo sem Telegram. Vem desligada. Selecione a passagem e clique em **Ver foto**. |
+| Excluir fotos locais após 90 dias | Ligada por padrão. A limpeza ocorre na abertura e na virada do dia. Desmarcada, cada imagem é removida junto com a passagem aos 100 dias. |
+
+Cada foto corresponde a uma nova passagem confirmada. Não há fotos retroativas. Desativar o salvamento interrompe novas gravações. As fotos ficam no banco local e não entram no Excel. O SQLite pode reutilizar o espaço excluído sem reduzir o tamanho do arquivo.
+
+O aplicativo usa [sendPhoto](https://core.telegram.org/bots/api#sendphoto) ou [sendMessage](https://core.telegram.org/bots/api#sendmessage). A legenda inclui placa, câmera, data, hora e confiança da leitura. Proprietário e FIPE não são enviados. Se a foto falhar, o app tenta enviar o texto uma vez. O quadro completo pode incluir outras placas e pessoas. Restrinja o acesso ao canal e à pasta local. A limpeza local não apaga mensagens nem fotos no Telegram.
+
+O envio ocorre em segundo plano. Se falhar, confira a rede, o token, o ID e a permissão de publicação. A fila é temporária e se perde ao fechar o programa. A lista e o canal ficam em `interface.ini` junto ao banco local. Proteja essa pasta.
 
 ## Aparência e ajustes
 

@@ -1,6 +1,9 @@
 """Alertas locais e envio opcional de passagens confirmadas."""
 
 import json
+import uuid
+import cv2
+import zoom
 import re
 import threading
 import urllib.request
@@ -40,15 +43,73 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def send(channel, token, text):
+PHOTO_OPTIONS = (
+    ("send_photo", "Enviar foto completa ao Telegram", True),
+    ("highlight", "Destacar a placa em verde", True),
+    ("save_photo", "Salvar fotos dos alertas no histórico", False),
+    ("expire_photo", "Excluir fotos locais após 90 dias", True),
+)
+
+
+def snapshot(frame, area, box, highlight):
+    """Map the detector's crop coordinates back to the untouched camera frame."""
+    height, width = frame.shape[:2]
+    if highlight:
+        x, y, r, b = zoom.bounds(area, width, height)
+        left, top = max(x, x + int(box.x1)), max(y, y + int(box.y1))
+        right, bottom = min(r, x + int(box.x2)), min(b, y + int(box.y2))
+        if left >= right or top >= bottom:
+            raise ValueError("Placa fora do quadro")
+        frame = frame.copy()
+        stroke = max(2, round(max(height, width) / 520))
+        cv2.rectangle(
+            frame,
+            (left - stroke, top - stroke),
+            (right + stroke, bottom + stroke),
+            (0, 255, 70),
+            stroke,
+            cv2.LINE_AA,
+        )
+    # Preserve the whole scene while staying within Telegram's photo limits.
+    if width + height > 9900:
+        scale = 9900 / (width + height)
+        frame = cv2.resize(
+            frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA
+        )
+    for quality in (91, 78, 60):
+        ok, data = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        if ok and data.nbytes < 10_000_000:
+            return data.tobytes()
+    raise ValueError("Imagem grande demais")
+
+
+def send(channel, token, text, photo=None):
     token = credentials(channel, token)
+    if photo:
+        method = "sendPhoto"
+        boundary = uuid.uuid4().hex
+        content_type = "multipart/form-data; boundary=" + boundary
+        data = (
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{channel}\r\n'
+                f'--{boundary}\r\nContent-Disposition: form-data; name="caption"\r\n\r\n{text[:500]}\r\n'
+                f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="passagem.jpg"\r\n'
+                "Content-Type: image/jpeg\r\n\r\n"
+            ).encode()
+            + photo
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+    else:
+        method = "sendMessage"
+        content_type = "application/json"
+        data = json.dumps({"chat_id": channel, "text": text}).encode()
     request = urllib.request.Request(
-        "https://api.telegram.org/bot" + token + "/sendMessage",
-        data=json.dumps({"chat_id": channel, "text": text}).encode(),
-        headers={"Content-Type": "application/json"},
+        "https://api.telegram.org/bot" + token + "/" + method,
+        data=data,
+        headers={"Content-Type": content_type},
     )
     with urllib.request.build_opener(NoRedirect()).open(
-        request, timeout=10
+        request, timeout=25 if photo else 10
     ) as response:
         if json.load(response).get("ok") is not True:
             raise OSError("Envio recusado")
@@ -60,7 +121,14 @@ def deliver(outbox, events):
         if job is None:
             return
         try:
-            send(job[0], "", job[1])
+            channel, text, photo = job
+            if photo:
+                try:
+                    send(channel, "", text, photo)
+                except Exception:
+                    send(channel, "", text + "\nFoto indisponível.")
+            else:
+                send(channel, "", text)
         except Exception:
             events.put(
                 (
@@ -78,7 +146,7 @@ class AlertsDialog(QDialog):
         self.host = host
         self.setWindowTitle("Alertas de placas")
         self.setMinimumWidth(460)
-        box = layout(self, vertical=True, pad=22, gap=12)
+        box = layout(self, vertical=True, pad=20, gap=9)
         top = layout()
         box.addLayout(top)
         top.addWidget(label("Alertas de placas", "heading"))
@@ -101,11 +169,8 @@ class AlertsDialog(QDialog):
         self.watch = QPlainTextEdit()
         self.watch.setPlaceholderText("ABC1D23\nABC1234")
         self.watch.setPlainText("\n".join(sorted(host.watch)))
-        self.watch.setFixedHeight(118)
+        self.watch.setFixedHeight(84)
         box.addWidget(self.watch)
-        box.addWidget(
-            label("Cada nova passagem da lista gera um aviso visual e sonoro.", "quiet")
-        )
         self.enabled = QCheckBox("Enviar alertas ao Telegram")
         self.enabled.setChecked(host.telegram_enabled)
         box.addWidget(self.enabled)
@@ -116,8 +181,14 @@ class AlertsDialog(QDialog):
         self.token.setEchoMode(QLineEdit.Password)
         self.token.setPlaceholderText("Token do BotFather · vazio mantém a chave salva")
         box.addWidget(self.token)
+        self.photo_options = {}
+        for key, title, _ in PHOTO_OPTIONS:
+            option = QCheckBox(title)
+            option.setChecked(getattr(host, key))
+            self.photo_options[key] = option
+            box.addWidget(option)
         info = label(
-            "Use um canal privado. O bot precisa poder publicar. Apenas placa, câmera, data e hora serão enviadas.",
+            "Use um canal privado. A foto inclui toda a cena, mesmo com zoom. O teste envia apenas texto.",
             "quiet",
         )
         info.setWordWrap(True)
@@ -196,6 +267,9 @@ class AlertsDialog(QDialog):
         except Exception:
             return self.message("Falha ao acessar o cofre do sistema.")
         host = self.host
+        for key, option in self.photo_options.items():
+            setattr(host, key, option.isChecked())
+            host.prefs.setValue(key, option.isChecked())
         host.watch = watch
         host.channel = channel
         host.telegram_enabled = enabled

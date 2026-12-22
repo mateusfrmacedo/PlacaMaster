@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QWidget,
     QFrame,
+    QDialog,
     QGridLayout,
     QComboBox,
     QDateEdit,
@@ -138,8 +139,13 @@ class App(QWidget):
         self.prefs = QSettings(str(ROOT / "interface.ini"), QSettings.IniFormat)
         light = self.prefs.value("light", False, type=bool)
         apply_theme(QApplication.instance(), light)
+        for key, _, default in alerts.PHOTO_OPTIONS:
+            # Previously configured destinations were approved for text only.
+            if key == "send_photo" and self.prefs.value("telegram", False, type=bool):
+                default = False
+            setattr(self, key, self.prefs.value(key, default, type=bool))
         self.h = History(DB)
-        self.h.prune()
+        self.h.prune(self.expire_photo)
         self.q = queue.Queue()
         self.jobs = queue.Queue()
         self.alive = True
@@ -242,6 +248,10 @@ class App(QWidget):
         self.detail = label("", "quiet")
         self.detail.setWordWrap(True)
         box.addWidget(self.detail)
+        self.view_photo = button(
+            "eye", "Ver foto da passagem", self.show_photo, "Ver foto", "secondary"
+        )
+        box.addWidget(self.view_photo)
         self.options.addSeparator()
         self.watch_action = self.options.addAction(
             icon("bell"), "Alertas de placas e Telegram"
@@ -319,7 +329,25 @@ class App(QWidget):
         fade(self.toast, 1)
         self.expiry.start(3400)
 
-    def passage(self, plate, camera, stamp):
+    def show_photo(self):
+        row = self.record()
+        if not row:
+            return
+        jpeg = self.h.photo(row[0])
+        if not jpeg:
+            return self.notify("Foto indisponível.")
+        pix = QPixmap()
+        if not pix.loadFromData(jpeg):
+            return self.notify("Erro ao abrir a foto.")
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"{row[3]} · {row[2]} · {row[1]:%d/%m/%Y %H:%M:%S}")
+        image = label("")
+        size = self.screen().availableGeometry().size() * 0.85
+        image.setPixmap(pix.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        layout(dialog, pad=8).addWidget(image)
+        self.open_dialog(dialog)
+
+    def passage(self, plate, camera, stamp, photo=None, score=None):
         if plate not in self.watch:
             if self.alerts and time.monotonic() >= self.priority_until:
                 self.notify(camera, plate)
@@ -332,7 +360,13 @@ class App(QWidget):
         if self.telegram_enabled:
             text = f"Alerta de placa · {plate}\n{camera}\n{stamp:%d/%m/%Y %H:%M:%S}"
             try:
-                self.outbox.put_nowait((self.channel, text))
+                if score is not None:
+                    text += f"\nConfiança: {score:.1%}"
+                if self.send_photo and not photo:
+                    text += "\nFoto indisponível."
+                self.outbox.put_nowait(
+                    (self.channel, text, photo if self.send_photo else None)
+                )
             except queue.Full:
                 self.q.put(
                     ("telegram_error", "Fila do Telegram cheia. Alerta não enviado.")
@@ -543,6 +577,7 @@ class App(QWidget):
         suffix = " · " + row[3] if row else ""
         self.owner_btn.setText("Proprietário" + suffix)
         self.fipe.setText("Veículo e FIPE" + suffix)
+        self.view_photo.setVisible(bool(row and self.h.has_photo(row[0])))
         self.owner_btn.setEnabled(bool(row))
         self.fipe.setEnabled(bool(row))
         self.detail.setText(
@@ -595,6 +630,7 @@ class App(QWidget):
             (self.prev, "chevron-left"),
             (self.next, "chevron-right"),
             (self.search_icon, "search"),
+            (self.view_photo, "eye"),
             (self.watch_action, "bell"),
             (self.up, "refresh-cw"),
             (self.excel, "download"),
@@ -691,7 +727,7 @@ class App(QWidget):
     def tick(self):
         if self.today != QDate.currentDate():
             self.today = QDate.currentDate()
-            self.h.prune()
+            self.h.prune(self.expire_photo)
             self.reset()
         self.update_frames()
         while not self.q.empty() and self.alive:
@@ -699,6 +735,10 @@ class App(QWidget):
             if kind == "detected":
                 self.refresh()
                 self.passage(*v)
+            elif kind == "photo_error":
+                QTimer.singleShot(
+                    9200, lambda text=v: self.notify(text) if self.alive else None
+                )
             elif kind == "telegram_error":
                 self.alert.setToolTip(v)
                 self.alert.setIcon(icon("bell", "#e38b35"))
@@ -747,6 +787,28 @@ class App(QWidget):
         self.h.db.close()
         event.accept()
 
+    def confirmed(self, hist, c, frame, area, result, plate, score):
+        stamp, image = frame
+        camera = c.name
+        event = hist.add(stamp, camera, plate, score)
+        photo = None
+        sending = self.telegram_enabled and self.send_photo
+        error = None
+        if plate in self.watch and (self.save_photo or sending):
+            try:
+                photo = alerts.snapshot(
+                    image, area, result.detection.bounding_box, self.highlight
+                )
+                if self.save_photo:
+                    hist.save_photo(event, photo)
+            except Exception:
+                error = "Falha ao salvar a foto." if photo else "Falha ao gerar a foto."
+        self.q.put(
+            ("detected", (plate, camera, stamp, photo if sending else None, score))
+        )
+        if error:
+            self.q.put(("photo_error", error))
+
     def analyze(self):
         hist = History(DB)
         last = {}
@@ -784,8 +846,7 @@ class App(QWidget):
                         p, s = pair
                         if not visits.accept((c.id, area), f[0], p):
                             continue
-                        hist.add(f[0], c.name, p, s)
-                        self.q.put(("detected", (p, c.name, f[0])))
+                        self.confirmed(hist, c, f, area, result, p, s)
                         token = os.getenv("PLACAFIPE_BR_TOKEN") or os.getenv(
                             "API_PLACAS_TOKEN"
                         )

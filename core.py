@@ -119,6 +119,7 @@ class History:
         self.db = sqlite3.connect(path, timeout=15)
         self.db.executescript("""PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,stamp TEXT,camera TEXT,plate TEXT,score REAL,info TEXT);
+ CREATE TABLE IF NOT EXISTS photos(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, jpeg BLOB NOT NULL);
  CREATE INDEX IF NOT EXISTS dates ON events(stamp);
  CREATE INDEX IF NOT EXISTS plates ON events(plate,stamp);
  CREATE TABLE IF NOT EXISTS regions(camera TEXT PRIMARY KEY,area TEXT NOT NULL);
@@ -184,8 +185,33 @@ class History:
                 ),
             ).lastrowid
 
-    def prune(self):
+    def save_photo(self, event, jpeg):
         with self.db:
+            self.db.execute("INSERT INTO photos(event,jpeg) VALUES(?,?)", (event, jpeg))
+
+    def has_photo(self, event):
+        return (
+            self.db.execute("SELECT 1 FROM photos WHERE event=?", (event,)).fetchone()
+            is not None
+        )
+
+    def photo(self, event):
+        row = self.db.execute(
+            "SELECT jpeg FROM photos WHERE event=?", (event,)
+        ).fetchone()
+        return row[0] if row else None
+
+    def prune(self, expire_photo=True):
+        with self.db:
+            if expire_photo:
+                self.db.execute(
+                    "DELETE FROM photos WHERE event IN (SELECT id FROM events WHERE stamp < ?)",
+                    (
+                        (datetime.now() - timedelta(days=90)).isoformat(
+                            " ", timespec="seconds"
+                        ),
+                    ),
+                )
             self.db.execute(
                 "DELETE FROM quotes WHERE month<>?", (datetime.now().strftime("%Y-%m"),)
             )

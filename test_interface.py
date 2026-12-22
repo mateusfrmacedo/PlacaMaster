@@ -115,7 +115,7 @@ class Interface(unittest.TestCase):
             self.assertTrue(ui.outbox.empty())
             ui.passage("ABC1234", "Entrada", now)
             notice.assert_called_once()
-        channel, message = ui.outbox.get_nowait()
+        channel, message, photo = ui.outbox.get_nowait()
         self.assertEqual(channel, "-100123456789")
         self.assertIn("ABC1234", message)
         self.assertNotIn(token, message)
@@ -142,3 +142,96 @@ class Interface(unittest.TestCase):
             response.read.return_value = b'{"ok":false}'
             with self.assertRaises(OSError):
                 alerts.send("@canal", "123:" + "x" * 32, "teste")
+
+    def test_confirming_frame_and_history(self):
+        from types import SimpleNamespace as Obj
+
+        ui = self.ui
+        ui.watch = {"ABC1234"}
+        ui.telegram_enabled = ui.save_photo = ui.send_photo = True
+        ui.channel = "@canal"
+        frame = np.zeros((200, 400, 3), dtype=np.uint8)
+        cam = Obj(name="Pista", frame=None)
+        result = Obj(detection=Obj(bounding_box=Obj(x1=20, y1=40, x2=80, y2=60)))
+        ui.confirmed(
+            ui.h,
+            cam,
+            (app.datetime.now(), frame),
+            (0.5, 0.25, 1, 1),
+            result,
+            "ABC1234",
+            0.97,
+        )
+        ui.tick()
+        _, text, jpeg = ui.outbox.get_nowait()
+        self.assertIn("97.0%", text)
+        self.assertEqual(ui.h.photo(ui.record()[0]), jpeg)
+        image = app.cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1)
+        self.assertEqual(image.shape, frame.shape)
+        self.assertGreater(image[88, 250, 1], 180)
+        self.assertFalse(frame.any())
+        self.assertFalse(ui.view_photo.isHidden())
+        with patch.object(ui, "open_dialog") as popup:
+            ui.show_photo()
+            popup.assert_called_once()
+        ui.save_photo = False
+        ui.highlight = False
+        ui.confirmed(
+            ui.h, cam, (app.datetime.now(), frame), None, result, "ABC1234", 0.97
+        )
+        ui.tick()
+        _, _, jpeg = ui.outbox.get_nowait()
+        self.assertFalse(app.cv2.imdecode(np.frombuffer(jpeg, np.uint8), 1).any())
+        self.assertEqual(
+            ui.h.db.execute("select count(*) from photos").fetchone()[0], 1
+        )
+        with patch("alerts.snapshot") as snap:
+            ui.confirmed(
+                ui.h, cam, (app.datetime.now(), frame), None, result, "ABC9999", 0.97
+            )
+            snap.assert_not_called()
+
+    def test_photo_retention(self):
+        from datetime import timedelta
+
+        h = self.ui.h
+        for age in (89, 91, 101):
+            event = h.add(
+                app.datetime.now() - timedelta(days=age), "Pista", "ABC1234", 0.98
+            )
+            h.save_photo(event, b"jpg")
+        h.prune(False)
+        self.assertEqual(h.db.execute("select count(*) from photos").fetchone()[0], 2)
+        h.prune(True)
+        self.assertEqual(h.db.execute("select count(*) from photos").fetchone()[0], 1)
+        self.assertEqual(h.counts(), 2)
+
+    def test_photo_upload_and_fallback(self):
+        import alerts, queue
+        from email.parser import BytesParser
+
+        with patch("alerts.urllib.request.build_opener") as build:
+            client = build.return_value
+            client.open.return_value.__enter__.return_value.read.return_value = (
+                b'{"ok":true}'
+            )
+            alerts.send("@canal", "123:" + "x" * 32, "Câmera 1", b"jpeg")
+            request = client.open.call_args.args[0]
+            self.assertTrue(request.full_url.endswith("/sendPhoto"))
+            message = BytesParser().parsebytes(
+                b"Content-Type: "
+                + request.get_header("Content-type").encode()
+                + b"\r\n\r\n"
+                + request.data
+            )
+            self.assertEqual(
+                [part.get_payload(decode=True) for part in message.get_payload()],
+                [b"@canal", "Câmera 1".encode(), b"jpeg"],
+            )
+        jobs = queue.Queue()
+        jobs.put(("@canal", "alerta", b"jpeg"))
+        jobs.put(None)
+        with patch("alerts.send", side_effect=[OSError(), None]) as send:
+            alerts.deliver(jobs, queue.Queue())
+            self.assertEqual(send.call_count, 2)
+            self.assertIn("indisponível", send.call_args.args[2])
