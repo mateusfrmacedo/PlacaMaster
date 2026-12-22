@@ -19,6 +19,7 @@ if "--test" in sys.argv and getattr(sys, "frozen", False):
     sys.excepthook = report
 from pathlib import Path
 from badges import badge
+import updater, subprocess
 from core import Visits
 from tkinter import simpledialog
 import tkinter as tk
@@ -87,7 +88,7 @@ class Camera:
 class App:
     def __init__(self, r):
         self.r = r
-        r.title("PlacaMaster")
+        r.title("PlacaMaster " + updater.VERSION)
         r.geometry("1360x800")
         r.minsize(930, 580)
         r.configure(bg=BG)
@@ -139,6 +140,14 @@ class App:
         button(bar, "+ Câmera", self.setup)
         button(bar, "Grade", lambda: self.grid(None))
         button(bar, "Excel", self.export)
+        self.update_btn = ttk.Button(
+            bar, text="Atualizações", command=self.check_update
+        )
+        self.update_btn.pack(side="right", padx=3)
+        self.release = None
+        self.busy = False
+        if getattr(sys, "frozen", False) and "--test" not in sys.argv:
+            r.after(5000, self.periodic_check)
         side = ttk.Frame(r, padding=12, width=428)
         side.pack(side="right", fill="y", padx=(0, 14), pady=(0, 14))
         side.pack_propagate(False)
@@ -342,6 +351,53 @@ class App:
             v.bind("<Double-Button-1>", lambda e, c=c: self.grid(None if focus else c))
             self.tiles[c] = (title, v)
 
+    def periodic_check(self):
+        if not self.busy:
+            self.check_update(True)
+        self.r.after(86400000, self.periodic_check)
+
+    def check_update(self, quiet=False):
+        if self.busy:
+            return
+        if self.release and not quiet:
+            self.offer_update()
+            return
+        self.busy = True
+        if not quiet:
+            self.update_btn.config(text="Verificando…", state="disabled")
+
+        def run():
+            try:
+                self.q.put(("check", (quiet, updater.latest())))
+            except Exception:
+                self.q.put(("check", (quiet, False)))
+
+        start(run)
+
+    def offer_update(self):
+        release = self.release
+        self.busy = True
+        ok = messagebox.askyesno(
+            "Atualizar PlacaMaster",
+            f"Versão {updater.VERSION} → {release['version']}  ({release['size']/1e6:.0f} MB)\n\n{release['notes']}\n\nBaixar e abrir o instalador? Após verificar o arquivo, o monitoramento será interrompido até reabrir o programa.",
+            parent=self.r,
+        )
+        if not ok:
+            self.busy = False
+            return
+        self.update_btn.config(text="Baixando…", state="disabled")
+
+        def run():
+            try:
+                path = updater.download(
+                    release, ROOT / "updates", lambda n: self.q.put(("progress", n))
+                )
+                self.q.put(("install", path))
+            except Exception:
+                self.q.put(("install", None))
+
+        start(run)
+
     def tick(self):
         if self.day != datetime.now().date():
             self.day = datetime.now().date()
@@ -350,7 +406,54 @@ class App:
 
         while not self.q.empty():
             k, msg = self.q.get()
-            if k == "refresh":
+            if k == "check":
+                quiet, result = msg
+                self.busy = False
+                if result is not False:
+                    self.release = result
+                self.update_btn.config(
+                    text=(
+                        "Atualizar " + self.release["version"]
+                        if self.release
+                        else "Atualizações"
+                    ),
+                    state="normal",
+                )
+                if not quiet:
+                    if result:
+                        self.offer_update()
+                    elif result is False:
+                        messagebox.showwarning(
+                            "Atualizações",
+                            "Não foi possível verificar a versão no GitHub. Tente novamente mais tarde.",
+                        )
+                    else:
+                        messagebox.showinfo(
+                            "Atualizações",
+                            "Você já tem a versão atual (" + updater.VERSION + ").",
+                        )
+            elif k == "progress":
+                self.update_btn.config(text=f"Baixando {msg}%")
+            elif k == "install":
+                try:
+                    if not msg:
+                        raise OSError()
+                    subprocess.Popen([str(msg)], cwd=str(msg.parent))
+                except OSError:
+                    self.busy = False
+                    self.release = None
+                    self.update_btn.config(text="Atualizações", state="normal")
+                    messagebox.showerror(
+                        "Atualizações",
+                        "Falha ao baixar, verificar ou abrir o instalador. Tente novamente.",
+                    )
+                else:
+                    for cam in self.cams.values():
+                        cam.running = False
+                    self.h.db.close()
+                    self.r.destroy()
+                    return
+            elif k == "refresh":
                 self.refresh()
             elif k == "api":
                 self.info.config(text=msg)
