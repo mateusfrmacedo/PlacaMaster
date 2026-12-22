@@ -54,13 +54,16 @@ class Visits:
 def details(data):
     d = data.get("data") or data.get("dados") or data
     b = d.get("basico", d)
+    b = b.get("dados", b) if isinstance(b, dict) else {}
     f = d.get("fipe") or {}
     if isinstance(f, dict):
-        f = f.get("dados", f)
+        f = f.get("dados", f.get("data", f))
     if isinstance(f, list):
         f = f[0] if len(f) == 1 else {}
 
     def field(obj, *keys):
+        if not isinstance(obj, dict):
+            return ""
         for k in keys:
             if isinstance(obj.get(k), (str, int, float)):
                 return str(obj[k])
@@ -72,7 +75,7 @@ def details(data):
         field(b, "tipoVeiculo", "tipo_veiculo", "tipo"),
         field(b, "especie", "especieVeiculo"),
         field(b, "anoModelo", "ano_modelo", "ano"),
-        field(f, "valor", "preco", "texto_valor", "Valor"),
+        field(f, "valor", "preco", "texto_valor", "Valor", "valor_fipe", "valorFipe"),
         field(f, "mesReferencia", "mes_referencia", "referencia"),
     ]
 
@@ -94,6 +97,7 @@ class History:
  CREATE INDEX IF NOT EXISTS dates ON events(stamp);
  CREATE INDEX IF NOT EXISTS plates ON events(plate,stamp);
  CREATE TABLE IF NOT EXISTS cams(id TEXT PRIMARY KEY,name TEXT);
+ CREATE TABLE IF NOT EXISTS quotes(plate TEXT,month TEXT,info TEXT,PRIMARY KEY(plate,month));
  CREATE TABLE IF NOT EXISTS owners(plate TEXT PRIMARY KEY,name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS fuel(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE);
  PRAGMA foreign_keys=ON;""")
@@ -107,6 +111,9 @@ class History:
 
     def prune(self):
         with self.db:
+            self.db.execute(
+                "DELETE FROM quotes WHERE month<>?", (datetime.now().strftime("%Y-%m"),)
+            )
             self.db.execute(
                 "DELETE FROM events WHERE stamp < ?",
                 ((datetime.now() - timedelta(days=100)).isoformat(" "),),

@@ -172,6 +172,9 @@ class App:
         self.owner_btn.pack(side="left")
         self.fuel_btn = ttk.Button(controls, text="Abasteceu", command=self.fuel)
         self.fuel_btn.pack(side="left", padx=4)
+        self.fipe_btn = ttk.Button(controls, text="FIPE", width=5, command=self.consult)
+        self.fipe_btn.pack(side="left")
+        self.fipe_btn.bind("<Button-3>", self.forget_token)
         self.next = ttk.Button(
             controls, text="›", width=2, command=lambda: self.flip(1)
         )
@@ -203,8 +206,7 @@ class App:
         self.refresh()
         self.clean()
         start(self.analyze)
-        if os.getenv("API_PLACAS_TOKEN"):
-            start(self.enrich)
+        start(self.enrich)
         self.tick()
 
     def clean(self):
@@ -411,7 +413,7 @@ class App:
                         hist.add(f[0], c.name, p, s)
                         self.q.put(("refresh", ""))
                         if os.getenv("API_PLACAS_TOKEN"):
-                            self.jobs.put((p, f[0].strftime("%Y-%m")))
+                            self.jobs.put((p, os.environ["API_PLACAS_TOKEN"], False))
                     self.q.put(("status", "IA ativa"))
                 except Exception:
                     self.q.put(("status", "Erro de leitura ou gravação"))
@@ -419,34 +421,93 @@ class App:
             time.sleep(0.06)
             visits.expire(datetime.now())
 
+    def forget_token(self, event):
+        if messagebox.askyesno(
+            "API Placas", "Excluir a chave manual deste computador?", parent=self.r
+        ):
+            try:
+                keyring.delete_password("PlacaMaster", "api-placas")
+            except keyring.errors.PasswordDeleteError:
+                pass
+            except Exception:
+                messagebox.showerror("API Placas", "Falha ao excluir a chave.")
+
+    def consult(self):
+        plate = self.data[self.tree.focus()][0]
+        try:
+            token = os.getenv("API_PLACAS_TOKEN") or keyring.get_password(
+                "PlacaMaster", "api-placas"
+            )
+        except Exception:
+            token = None
+        if not token:
+            token = simpledialog.askstring(
+                "API Placas",
+                "Chave da API Placas para consultas manuais",
+                show="*",
+                parent=self.r,
+            )
+            if not token or not token.strip():
+                return
+            token = token.strip()
+            try:
+                keyring.set_password("PlacaMaster", "api-placas", token)
+            except Exception:
+                messagebox.showwarning("API Placas", "Não foi possível salvar a chave.")
+        if messagebox.askyesno(
+            "Consulta veicular",
+            f"Consultar {plate} na API Placas? Pode haver cobrança se não houver dados deste mês.",
+            parent=self.r,
+        ):
+            self.info.config(text="Consultando " + plate + "…")
+            self.jobs.put((plate, token, True))
+
     def enrich(self):
         db = History(DB).db
         failed = {}
         while True:
-            p, m = self.jobs.get()
+            p, token, manual = self.jobs.get()
             try:
+                month = datetime.now().strftime("%Y-%m")
                 row = db.execute(
-                    "SELECT info FROM events WHERE plate=? AND stamp LIKE ? AND info IS NOT NULL LIMIT 1",
-                    (p, m + "%"),
+                    "SELECT info FROM quotes WHERE plate=? AND month=?", (p, month)
                 ).fetchone()
-                if not row and failed.get(p, 0) > time.monotonic():
+                if not row and not manual and failed.get(p, 0) > time.monotonic():
                     continue
-                info = (
-                    json.loads(row[0])
-                    if row
-                    else lookup(p, os.environ["API_PLACAS_TOKEN"])
-                )
+                info = json.loads(row[0]) if row else lookup(p, token)
                 if not any(info):
                     raise ValueError()
                 with db:
                     db.execute(
-                        "UPDATE events SET info=? WHERE plate=? AND stamp LIKE ? AND info IS NULL",
-                        (json.dumps(info), p, m + "%"),
+                        "REPLACE INTO quotes VALUES(?,?,?)",
+                        (p, month, json.dumps(info)),
+                    )
+                    db.execute(
+                        "UPDATE events SET info=? WHERE plate=? AND info IS NULL",
+                        (json.dumps(info), p),
                     )
                 self.q.put(("refresh", ""))
+                if manual:
+                    self.q.put(
+                        (
+                            "notice",
+                            p
+                            + "\n"
+                            + "\n".join(
+                                k + "   " + (v or "—") for k, v in zip(FIELDS, info)
+                            ),
+                        )
+                    )
             except Exception:
                 failed[p] = time.monotonic() + 3600
-                self.q.put(("api", "Erro na consulta de " + p))
+                self.q.put(
+                    (
+                        "notice" if manual else "api",
+                        "Consulta indisponível para "
+                        + p
+                        + ". Verifique a chave e o saldo.",
+                    )
+                )
 
     def choose(self, event=None):
         idx = self.range.current()
@@ -544,14 +605,19 @@ class App:
 
     def detail(self, *args):
         item = self.data.get(self.tree.focus())
-        for btn in (self.owner_btn, self.fuel_btn):
+        for btn in (self.owner_btn, self.fuel_btn, self.fipe_btn):
             btn.config(state="normal" if item else "disabled")
         if not item:
             self.info.config(text="Sem passagens")
             return
         p, name, yes, c, info = item
         self.fuel_btn.config(text="Desmarcar" if yes == "Sim" else "Abasteceu")
-        self.info.config(text="  •  ".join(x for x in [p, name, c, *info] if x))
+        self.info.config(
+            text="  •  ".join(
+                [x for x in [p, name, c] if x]
+                + [k + " " + v for k, v in zip(FIELDS, info) if v]
+            )
+        )
 
     def export(self):
         term = self.search.get().strip()
