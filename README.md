@@ -2,21 +2,37 @@
 
 Monitor para Windows x64 com câmeras Intelbras via RTSP, reconhecimento local de placas brasileiras pelo [FastALPR](https://github.com/ankandrew/fast-alpr) e histórico exportável. Versão piloto para validação no local.
 
-## Instalação
+[**Baixar instalador para Windows x64**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe) · [Versões e ZIP portátil](https://github.com/mateusfrmacedo/PlacaMaster/releases)
 
-1. Baixe **PlacaMaster-Windows.zip** em [Releases](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest). Extraia a pasta inteira e mantenha a subpasta `_internal` junto do executável.
-2. Abra **PlacaMaster.exe** com acesso à internet na primeira execução para baixar os modelos. Aguarde **IA ativa**. O pacote não tem assinatura digital.
+![Grade de câmeras e placas brasileiras](docs/grade.png)
+
+Capturas feitas no macOS com o aplicativo em modo de demonstração, dados fictícios e câmeras desconectadas. Os controles do Windows podem ter aparência diferente.
+
+## Instalação e configuração do DVR
+
+1. Execute **PlacaMaster-Setup.exe**. A instalação é por usuário. Se preferir o ZIP, extraia a pasta inteira e mantenha a subpasta `_internal` junto do executável. Os arquivos não têm assinatura digital.
+2. Abra **PlacaMaster** com internet na primeira execução para baixar os modelos. Aguarde **IA ativa**.
 3. No computador conectado à rede das câmeras, clique em **+ Câmera**. Use uma conta de visualização. Nomeie a câmera conforme a posição, por exemplo *Bomba 3*.
 4. Informe IP ou IP com porta, usuário, senha, canal e fluxo. Exemplo de endereço fictício `192.168.1.20:554`. Para um DVR/NVR repita o endereço e varie o canal de 1 em diante. Para câmeras IP individuais use o endereço de cada uma e normalmente o canal 1. Confirme o RTSP e a porta no aparelho. [Padrão de URL Intelbras](https://forum.intelbras.com.br/viewtopic.php?t=56068).
 5. Comece com fluxo 0 (principal). O fluxo 1 (extra) reduz a carga, mas pode perder detalhes da placa. Verifique os dois se necessário. Use **•••** para recadastrar ou remover uma câmera. A remoção preserva o histórico.
 
 Dê dois cliques no vídeo para ampliar uma câmera em tela cheia com a lista lateral. Volte com **Esc** ou **Grade**. Todas continuam em análise. Mantenha o programa aberto e o computador ligado, sem suspensão. A aplicação não grava vídeos e não recupera passagens durante interrupções.
 
-## Leitura e histórico
+![Configuração da câmera](docs/camera.png)
 
-* A IA analisa a imagem mais recente de cada câmera em rodízio. A quantidade de quadros analisados depende da máquina. Não há limite fixo de canais. Verifique o uso de CPU e memória ao adicionar câmeras.
-* O filtro inicial de 90% usa a média da confiança dos caracteres. Ajuste entre 80 e 100%. Só entram formatos ABC1234 e ABC1D23. Mesmo 100% pode conter erro. Leituras da mesma placa na mesma câmera só geram nova passagem após 30 segundos sem uma leitura aceita.
-* A lista exibe até 500 resultados recentes. Digite parte da placa para filtrar. Selecione a linha para ver os dados opcionais. **Excel** exporta todo o histórico correspondente ao filtro. Limpe o campo para incluir todas as placas. Data e hora são as do computador.
+Se aparecer **Sem sinal**, confira no menu de rede do gravador o endereço local, a porta RTSP (geralmente 554), a disponibilidade do serviço e a permissão de visualização do canal. Os menus variam por modelo. Teste primeiro um único canal. Se o fluxo principal estiver pesado, teste o extra em H.264, mantendo a gravação principal do DVR. Não é necessário abrir portas no roteador para uso na mesma rede local.
+
+## Passagens e abastecimentos
+
+* A leitura é automática. A mesma câmera precisa reconhecer a placa em dois quadros diferentes em até oito segundos. O filtro aceita os formatos brasileiros ABC1234 e ABC1D23, exige média de pelo menos 90% e nenhum caractere abaixo de 75%. Isso reduz erros, mas não garante acerto. O modelo é global e o filtro brasileiro atua depois do OCR.
+* Leituras da mesma placa em qualquer câmera são agrupadas até passar cinco minutos sem detecção. A hora e a câmera exibidas são as da primeira confirmação. Retornos rápidos podem ser agrupados e períodos longos fora de vista podem gerar outra passagem. Registros anteriores à versão 0.2 mantêm a contagem original.
+* Selecione a placa e clique em **Proprietário** para associar um nome. Apague o texto e confirme para remover o cadastro. O nome atual vale para todo o histórico da placa e permanece salvo até ser removido.
+* Clique em **Abasteceu** para confirmar a passagem selecionada. O símbolo ✓ indica confirmação manual. **Desmarcar** desfaz a marcação.
+* Clique duas vezes na placa ou busque por nome. Escolha hoje, mês atual, um dia, um mês ou todo o histórico. Os totais incluem todas as páginas. Use as setas para navegar a cada 100 registros. **Excel** exporta o filtro completo, incluindo nome, data, hora local e confirmação.
+* A IA analisa a imagem mais recente de cada câmera em rodízio. O desempenho depende da máquina. Não há limite fixo de canais.
+
+![Histórico de uma placa com três passagens e dois abastecimentos](docs/historico.png)
+
 * O SQLite fica em `%LOCALAPPDATA%\PlacaMaster\placas.db`. A limpeza diária e na abertura exclui eventos com mais de 100 dias. Para backup feche o aplicativo e copie a pasta de dados. As conexões ficam no cofre de credenciais do usuário do Windows.
 * Restrinja o acesso ao computador, banco e planilhas. Mantenha o RTSP na rede privada. Não publique imagens de clientes, placas, senhas ou tokens em issues.
 
@@ -28,7 +44,7 @@ A aplicação reaproveita os dados encontrados no mesmo mês. Pode haver novas c
 
 ## Validação no posto
 
-Comece com uma câmera da entrada. Confira manualmente passagens de dia e à noite, incluindo motos. Compare placas corretas, incorretas e ausentes com as passagens reais. Verifique reflexos, ângulo, foco e movimento antes de reduzir a confiança. Repita com todos os canais ativos e confira horários e registros no Excel.
+Comece com uma câmera da entrada. Confira manualmente passagens de dia e à noite, incluindo motos. Compare placas corretas, incorretas e ausentes com as passagens reais. Verifique reflexos, ângulo, foco e movimento se houver falhas de leitura. Repita com todos os canais ativos e confira horários e registros no Excel.
 
 ## Desenvolvimento
 
