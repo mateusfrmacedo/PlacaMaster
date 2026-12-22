@@ -66,16 +66,15 @@ Dê dois cliques no vídeo para ampliar uma câmera em tela cheia com a lista la
 
 Se aparecer **Sem sinal**, confira no menu de rede do gravador o endereço local, a porta RTSP (geralmente 554), a disponibilidade do serviço e a permissão de visualização do canal. Os menus variam por modelo. Teste primeiro um único canal. Se o fluxo principal estiver pesado, teste o extra em H.264, mantendo a gravação principal do DVR. Não é necessário abrir portas no roteador para uso na mesma rede local.
 
-## Passagens e abastecimentos
+## Passagens
 
 * A leitura é automática. A mesma câmera precisa reconhecer a placa em dois quadros diferentes em até oito segundos. O filtro aceita os formatos brasileiros ABC1234 e ABC1D23, exige média de pelo menos 90% e nenhum caractere abaixo de 75%. Isso reduz erros, mas não garante acerto. O modelo é global e o filtro brasileiro atua depois do OCR.
 * Leituras da mesma placa em qualquer câmera são agrupadas até passar cinco minutos sem detecção. A hora e a câmera exibidas são as da primeira confirmação. Retornos rápidos podem ser agrupados e períodos longos fora de vista podem gerar outra passagem. Registros anteriores à versão 0.2 mantêm a contagem original.
 * Selecione a placa e clique em **Proprietário** para associar um nome. Apague o texto e confirme para remover o cadastro. O nome atual vale para todo o histórico da placa e permanece salvo até ser removido.
-* Clique em **Abasteceu** para confirmar a passagem selecionada. O símbolo ✓ indica confirmação manual. **Desmarcar** desfaz a marcação.
-* Clique duas vezes na placa ou busque por nome. Escolha hoje, mês atual, um dia, um mês ou todo o histórico. Os totais incluem todas as páginas. Use as setas para navegar a cada 100 registros. **Excel** exporta o filtro completo, incluindo nome, data, hora local e confirmação.
+* Clique duas vezes na placa ou busque por nome. Escolha hoje, mês atual, um dia, um mês ou todo o histórico. Os totais incluem todas as páginas. Use as setas para navegar a cada 100 registros. **Excel** exporta o filtro completo, incluindo nome, data e hora local.
 * A IA analisa a imagem mais recente de cada câmera em rodízio. O desempenho depende da máquina. Não há limite fixo de canais.
 
-![Histórico de uma placa com três passagens e dois abastecimentos](docs/historico.png)
+![Histórico de uma placa com três passagens](docs/historico.png)
 
 * O SQLite fica em `%LOCALAPPDATA%\PlacaMaster\placas.db`. A limpeza diária e na abertura exclui eventos com mais de 100 dias. Para backup feche o aplicativo e copie a pasta de dados. As conexões ficam no cofre de credenciais do usuário do Windows.
 * Restrinja o acesso ao computador, banco e planilhas. Mantenha o RTSP na rede privada. Não publique imagens de clientes, placas, senhas ou tokens em issues.
@@ -133,7 +132,7 @@ Para desligar, exclua a variável e reinicie a sessão do Windows. Variáveis de
 
 ### O que é enviado e como é cobrado
 
-A integração usa `GET https://wdapi2.com.br/v3/basico-fipe/{placa}` por HTTPS com `Authorization: Bearer <token>`. O aplicativo envia a placa normalizada e a autenticação. As imagens, o nome cadastrado, os horários, as credenciais do DVR e as marcações de abastecimento ficam fora da requisição.
+A integração usa `GET https://wdapi2.com.br/v3/basico-fipe/{placa}` por HTTPS com `Authorization: Bearer <token>`. O aplicativo envia a placa normalizada e a autenticação. As imagens, o nome cadastrado, os horários e as credenciais do DVR ficam fora da requisição.
 
 Segundo a [documentação de cobrança e erros](https://apiplacas.com.br/documentacao), a rota combinada pode consumir **dois blocos**. O custo da parte FIPE depende da configuração da chave. Confira os valores no painel antes de habilitar a consulta automática. Para estimar o orçamento mensal, multiplique o número esperado de placas distintas pelo custo combinado informado pelo fornecedor e considere tentativas adicionais. A aplicação não consulta o saldo nem mostra preços.
 
@@ -171,7 +170,7 @@ Esses números se referem a consultas, não ao total de passagens. Se um cliente
 | A IA não inicia | Na primeira execução, confira internet e permissão para baixar os modelos. O aplicativo tenta novamente em 60 segundos |
 | Grade sem sinal | Confira IP, porta, canal, usuário, senha, fluxo, rede local e permissões do DVR |
 | Vídeo funciona, mas não há registros | Confira se a placa está legível em dois quadros, se a IA está ativa e se o filtro de data está correto |
-| Contagem inesperada | Verifique o agrupamento de cinco minutos, o filtro, o relógio do Windows e a diferença entre passagem e abastecimento |
+| Contagem inesperada | Verifique o agrupamento de cinco minutos, o filtro e o relógio do computador |
 | Consulta indisponível | Confira internet, token, saldo e produtos habilitados. Consulte os logs do fornecedor. HTTP 401 indica problema de autenticação e 402 indica saldo insuficiente |
 | FIPE vazia | Confira se o produto está habilitado, se faltam dados ou se há mais de uma versão. Complete o cadastro manualmente ou solicite nova consulta quando não houver cotação salva no mês |
 | Excel não salva | Confira se o filtro tem resultados, se a planilha está fechada e se há permissão de escrita na pasta escolhida |

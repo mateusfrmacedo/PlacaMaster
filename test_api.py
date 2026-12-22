@@ -56,7 +56,7 @@ class TestAPI(unittest.TestCase):
                 with self.assertRaises(EndOfJobs):
                     app.App.enrich(ui)
                 send.assert_called_once()
-            self.assertEqual(next(h.rows())[7], "Exemplo")
+            self.assertEqual(next(h.rows())[6], "Exemplo")
             h.db.close()
 
     def test_placafipe(self):
@@ -105,5 +105,5 @@ class TestAPI(unittest.TestCase):
             h = History(db)
             h.prune()
             h.add(datetime.now(), "Entrada", "ABC1234", 0.98)
-            self.assertEqual(next(h.rows())[7:], ["Carro", "", "", "", "2022", "", ""])
+            self.assertEqual(next(h.rows())[6:], ["Carro", "", "", "", "2022", "", ""])
             h.db.close()

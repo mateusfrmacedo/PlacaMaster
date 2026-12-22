@@ -127,7 +127,6 @@ class History:
  CREATE TABLE IF NOT EXISTS vehicles(plate TEXT PRIMARY KEY, info TEXT NOT NULL, month TEXT NOT NULL);
  INSERT OR IGNORE INTO vehicles SELECT plate,info,month FROM quotes ORDER BY month DESC;
  CREATE TABLE IF NOT EXISTS owners(plate TEXT PRIMARY KEY,name TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS fuel(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE);
  PRAGMA foreign_keys=ON;""")
 
     def area(self, cam):
@@ -204,20 +203,9 @@ class History:
             else:
                 self.db.execute("DELETE FROM owners WHERE plate=?", (plate,))
 
-    def refuel(self, event, yes):
-        with self.db:
-            self.db.execute(
-                (
-                    "INSERT OR IGNORE INTO fuel VALUES(?)"
-                    if yes
-                    else "DELETE FROM fuel WHERE event=?"
-                ),
-                (event,),
-            )
-
     def query(self, term="", period=""):
         sql = """ FROM events e LEFT JOIN owners o USING(plate)
-            LEFT JOIN fuel f ON e.id=f.event WHERE stamp>=? AND stamp<? """
+            WHERE stamp>=? AND stamp<? """
         args = [period, period + "~"]
         if term:
             self.db.create_function("fold", 1, lambda x: (x or "").casefold())
@@ -227,12 +215,12 @@ class History:
 
     def counts(self, term="", period=""):
         sql, args = self.query(term, period)
-        return self.db.execute("SELECT count(*),count(f.event)" + sql, args).fetchone()
+        return self.db.execute("SELECT count(*)" + sql, args).fetchone()[0]
 
     def rows(self, term="", limit=-1, period="", offset=0):
         sql, args = self.query(term, period)
-        for i, t, c, p, s, j, name, fuel in self.db.execute(
-            "SELECT e.*,coalesce(name,''),f.event"
+        for i, t, c, p, s, j, name in self.db.execute(
+            "SELECT e.*,coalesce(name,'')"
             + sql
             + " ORDER BY stamp DESC,id DESC LIMIT ? OFFSET ?",
             args + [limit, offset],
@@ -244,7 +232,6 @@ class History:
                 p,
                 s,
                 name,
-                "Sim" if fuel else "Não confirmado",
                 *(json.loads(j) if j else [""] * 7),
             ]
 
@@ -254,7 +241,7 @@ class History:
             if n % 1000000 == 0:
                 sheet = w.create_sheet("Passagens " + str(n // 1000000 + 1))
                 sheet.freeze_panes = "A2"
-                for col in "ABCDEFGHIJKLMN":
+                for col in "ABCDEFGHIJKLM":
                     sheet.column_dimensions[col].width = 24
                 sheet.append(
                     [
@@ -264,7 +251,6 @@ class History:
                         "Placa",
                         "Confiança (%)",
                         "Proprietário",
-                        "Abastecimento",
                         *FIELDS,
                     ]
                 )

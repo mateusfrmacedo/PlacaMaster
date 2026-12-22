@@ -195,10 +195,8 @@ class App:
         controls.pack(side="bottom", fill="x", pady=6)
         self.owner_btn = ttk.Button(controls, text="Proprietário", command=self.owner)
         self.owner_btn.pack(side="left")
-        self.fuel_btn = ttk.Button(controls, text="Abasteceu", command=self.fuel)
-        self.fuel_btn.pack(side="left", padx=4)
         self.fipe_btn = ttk.Button(controls, text="FIPE", width=5, command=self.consult)
-        self.fipe_btn.pack(side="left")
+        self.fipe_btn.pack(side="left", padx=6)
         self.fipe_btn.bind("<Button-3>", self.forget_token)
         self.next = ttk.Button(
             controls, text="›", width=2, command=lambda: self.flip(1)
@@ -788,7 +786,7 @@ class App:
 
     def consult(self):
         selected = self.tree.focus()
-        plate, _, _, _, snapshot = self.data[selected]
+        plate, _, _, snapshot = self.data[selected]
         win = tk.Toplevel(self.r)
         win.title("Veículo • " + plate)
         win.configure(bg=CARD)
@@ -988,15 +986,10 @@ class App:
             self.h.owner(p, value)
             self.refresh()
 
-    def fuel(self):
-        key = self.tree.focus()
-        self.h.refuel(int(key), self.data[key][2] != "Sim")
-        self.refresh()
-
     def refresh(self):
         old = self.tree.focus()
         term = self.search.get().strip()
-        total, fuel = self.h.counts(term, self.period)
+        total = self.h.counts(term, self.period)
         self.page = min(self.page, max(0, (total - 1) // 100))
         self.prev.config(state="normal" if self.page else "disabled")
         self.next.config(
@@ -1005,10 +998,10 @@ class App:
         self.tree.delete(*self.tree.get_children())
         self.data = {}
         self.images = {}
-        for i, t, c, p, s, name, yes, *info in self.h.rows(
+        for i, t, c, p, s, name, *info in self.h.rows(
             term, 100, self.period, self.page * 100
         ):
-            self.data[str(i)] = (p, name, yes, c, info)
+            self.data[str(i)] = (p, name, c, info)
             self.images[p] = badge(p)
             self.tree.insert(
                 "",
@@ -1016,14 +1009,12 @@ class App:
                 iid=str(i),
                 image=self.images[p],
                 values=(
-                    (name or c)[:19] + (" ✓" if yes == "Sim" else ""),
+                    (name or c)[:19],
                     t.strftime("%d/%m  %H:%M"),
                 ),
             )
         label = "/".join(reversed(self.period.split("-"))) or "Tudo"
-        self.note.config(
-            text=f"{label}    •    Passagens  {total}    •    Abastecimentos  {fuel}"
-        )
+        self.note.config(text=f"{label}    •    Passagens  {total}")
         if self.data:
             key = old if old in self.data else next(iter(self.data))
             self.tree.selection_set(key)
@@ -1032,13 +1023,12 @@ class App:
 
     def detail(self, *args):
         item = self.data.get(self.tree.focus())
-        for btn in (self.owner_btn, self.fuel_btn, self.fipe_btn):
+        for btn in (self.owner_btn, self.fipe_btn):
             btn.config(state="normal" if item else "disabled")
         if not item:
             self.info.config(text="Sem passagens")
             return
-        p, name, yes, c, info = item
-        self.fuel_btn.config(text="Desmarcar" if yes == "Sim" else "Abasteceu")
+        p, name, c, info = item
         self.info.config(
             text="  •  ".join(
                 [x for x in [p, name, c] if x]

@@ -1,7 +1,7 @@
 [Setup]
 AppId=PlacaMaster
 AppName=PlacaMaster
-AppVersion=0.7.0
+AppVersion=0.7.1
 DefaultDirName={localappdata}\Programs\PlacaMaster
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes

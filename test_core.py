@@ -21,6 +21,7 @@ class Test(unittest.TestCase):
             h.export(tmp + "/a.xlsx")
             rows = list(load_workbook(tmp + "/a.xlsx").active.values)
             self.assertEqual(len(rows), 3)
+            self.assertEqual(rows[0][5:], ("Proprietário", *FIELDS))
             self.assertEqual(rows[1][2:5], ("Pista", "ABC1234", 96.5))
 
     def test_vehicle(self):
@@ -48,10 +49,8 @@ class Test(unittest.TestCase):
         h = History(":memory:")
         self.addCleanup(h.db.close)
         for day in (1, 2, 2):
-            i = h.add(datetime(2026, 11, day), "Entrada", "ABC1D23", 0.94)
+            h.add(datetime(2026, 11, day), "Entrada", "ABC1D23", 0.94)
         h.owner("ABC1D23", "João")
-        h.refuel(i, True)
-        self.assertEqual(h.counts("JOÃO", "2026-11"), (3, 1))
-        self.assertEqual(h.counts("ABC-1D23", "2026-11-02"), (2, 1))
-        h.refuel(i, False)
-        self.assertEqual(h.counts(), (3, 0))
+        self.assertEqual(h.counts("JOÃO", "2026-11"), 3)
+        self.assertEqual(h.counts("ABC-1D23", "2026-11-02"), 2)
+        self.assertEqual(h.counts(), 3)
