@@ -1,12 +1,35 @@
 # PlacaMaster
 
-Monitor para Windows x64 e macOS Apple Silicon com câmeras Intelbras via RTSP, reconhecimento local de placas brasileiras pelo [FastALPR](https://github.com/ankandrew/fast-alpr) e histórico exportável. Versão piloto para validação no local.
+Monitor para Windows x64 e macOS Apple Silicon com Intelbras, RTSP personalizado, webcam USB e Câmera de Continuidade no Mac, reconhecimento local de placas brasileiras pelo [FastALPR](https://github.com/ankandrew/fast-alpr) e histórico exportável. Versão piloto para validação no local.
 
 [**Baixar para Mac com Apple Silicon**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Apple-Silicon.dmg) · [**Baixar instalador para Windows x64**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe) · [Versões e ZIP portátil](https://github.com/mateusfrmacedo/PlacaMaster/releases)
 
 ![Grade de câmeras e placas brasileiras](docs/grade.png)
 
 Capturas feitas no macOS com o aplicativo em modo de demonstração, dados fictícios e câmeras desconectadas. Os controles do Windows podem ter aparência diferente.
+
+## Teste com iPhone 12 via RTSP
+
+1. Conecte o iPhone e o computador à mesma rede local. Se o computador estiver no cabo, confira se ele alcança os aparelhos do Wi-Fi.
+2. No iPhone, permita o acesso à câmera e à rede local. Abra o app que oferece **RTSP Camera Server**, selecione a câmera traseira e inicie a transmissão. Para o primeiro teste, use H.264 a 720p ou 1080p e mantenha o app aberto.
+3. No PlacaMaster, clique em **+ Câmera**. Digite um nome e escolha **RTSP personalizado** em **Fonte**.
+4. Cole ou digite a URL completa que o iPhone mostra. Preserve a porta, o caminho, os parâmetros e, se for o caso, as credenciais. A URL do print é fictícia. Use **Mostrar** para conferir.
+5. Clique em **Testar conexão**. A prévia exibe o primeiro quadro e sua resolução sem registrar passagens. Clique em **Salvar** para iniciar o vídeo e o reconhecimento na grade.
+
+![Cadastro de uma câmera RTSP no iPhone](docs/rtsp.png)
+
+Se não houver vídeo, confira se o servidor continua ativo, se o IP mudou e se a rede permite comunicação entre os aparelhos. Redes para visitantes podem isolar os clientes. Teste a mesma URL no VLC. Se a imagem falhar ao salvar, verifique se o servidor aceita mais de um cliente e feche o VLC. Não exponha o servidor RTSP à internet. A URL fica no cofre de credenciais do sistema.
+
+### Qual fonte escolher?
+
+| Fonte | Onde usar | Cadastro |
+| --- | --- | --- |
+| Intelbras | Windows e Mac | IP, usuário, senha, canal e fluxo do DVR |
+| RTSP personalizado | Windows e Mac | URL completa do celular ou de outra câmera IP |
+| Webcam USB | Windows e Mac | Conecte a câmera, permita o acesso e selecione o dispositivo. A lista também pode incluir câmeras integradas ou virtuais |
+| Câmera de Continuidade | Apenas Mac | Selecione o iPhone que o macOS identifica como câmera. Confira os [requisitos da Apple](https://support.apple.com/pt-br/102546) |
+
+Ao conectar um dispositivo local depois de abrir o cadastro, clique em **Atualizar lista**. A aplicação procura o identificador salvo ao reconectar para evitar trocar de câmera quando a ordem dos dispositivos mudar. Se o dispositivo estiver em uso, feche os outros aplicativos que acessam a câmera antes de testar. Para o RTSP Camera Server use apenas a opção RTSP personalizado.
 
 ## Instalação no Mac com Apple Silicon
 
@@ -25,7 +48,7 @@ Para as integrações pagas, as variáveis de ambiente descritas abaixo precisam
 1. Execute **PlacaMaster-Setup.exe**. A instalação é por usuário. Se preferir o ZIP, extraia a pasta inteira e mantenha a subpasta `_internal` junto do executável. Os arquivos não têm assinatura digital.
 2. Abra **PlacaMaster** com internet na primeira execução para baixar os modelos. Aguarde **IA ativa**.
 3. No computador conectado à rede das câmeras, clique em **+ Câmera**. Use uma conta de visualização. Nomeie a câmera conforme a posição, por exemplo *Bomba 3*.
-4. Informe IP ou IP com porta, usuário, senha, canal e fluxo. Exemplo de endereço fictício `192.168.1.20:554`. Para um DVR/NVR repita o endereço e varie o canal de 1 em diante. Para câmeras IP individuais use o endereço de cada uma e normalmente o canal 1. Confirme o RTSP e a porta no aparelho. [Padrão de URL Intelbras](https://forum.intelbras.com.br/viewtopic.php?t=56068).
+4. Em **Fonte**, escolha **Intelbras**. Informe IP ou IP com porta, usuário, senha, canal e fluxo. Exemplo de endereço fictício `192.168.1.20:554`. Para um DVR/NVR repita o endereço e varie o canal de 1 em diante. Para câmeras IP individuais use o endereço de cada uma e normalmente o canal 1. Confirme o RTSP e a porta no aparelho. [Padrão de URL Intelbras](https://forum.intelbras.com.br/viewtopic.php?t=56068).
 5. Comece com fluxo 0 (principal). O fluxo 1 (extra) reduz a carga, mas pode perder detalhes da placa. Verifique os dois se necessário. Clique no nome acima do vídeo ou use **••• → Renomear** para mudar o nome sem alterar a conexão. Os nomes dos prints são exemplos. Passagens anteriores conservam o nome da época. Use **••• → Configurar** para recadastrar ou remover uma câmera. A remoção preserva o histórico.
 
 Dê dois cliques no vídeo para ampliar uma câmera em tela cheia com a lista lateral. Volte com **Esc** ou **Grade**. Todas continuam em análise. Mantenha o programa aberto e o computador ligado, sem suspensão. A aplicação não grava vídeos e não recupera passagens durante interrupções.
@@ -202,6 +225,7 @@ O teste do aplicativo usa imagens sintéticas e banco temporário. O fluxo Windo
 
 | Arquivo | Responsabilidade |
 | --- | --- |
+| [cameras.py](cameras.py) | Descoberta de dispositivos, RTSP, captura e prévia |
 | [app.py](app.py) | Interface Tk, conexões RTSP, processamento em segundo plano e consultas |
 | [core.py](core.py) | Validação brasileira, visitas, banco SQLite, Excel e interpretação da API |
 | [badges.py](badges.py) | Composição das miniaturas com os dois PNGs da raiz |
