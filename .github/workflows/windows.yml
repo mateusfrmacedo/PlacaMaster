@@ -1,0 +1,28 @@
+name: Windows
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m unittest
+      - run: pyinstaller --noconfirm --windowed --name PlacaMaster --collect-all fast_plate_ocr --collect-all open_image_models --collect-all fast_alpr --collect-all onnxruntime --hidden-import keyring.backends.Windows app.py
+      - shell: pwsh
+        run: |
+          $p = Start-Process dist/PlacaMaster/PlacaMaster.exe -ArgumentList '--test' -PassThru
+          if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { throw 'Falha no teste do aplicativo' }
+          Compress-Archive dist/PlacaMaster PlacaMaster-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlacaMaster
+          path: PlacaMaster-Windows.zip
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} PlacaMaster-Windows.zip --generate-notes
