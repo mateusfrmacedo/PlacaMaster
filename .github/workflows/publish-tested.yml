@@ -1,0 +1,41 @@
+name: Publicar pacotes já testados
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Execução concluída de Windows e macOS na main
+        required: true
+        type: string
+      tag:
+        description: Tag estável do mesmo commit
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Conferir origem, versão e resultado
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          sha=$(git rev-parse "refs/tags/$TAG^{commit}")
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg sha "$sha" '.head_sha==$sha and .path==".github/workflows/windows.yml" and .conclusion=="success" and .event=="push" and .head_branch=="main"'
+          git show "$sha:version.py" | grep -Fx "VERSION = \"${TAG#v}\""
+          git show "$sha:setup.iss" | grep -Fx "AppVersion=${TAG#v}"
+          git show "$sha:docs/releases/$TAG.md" > release.md
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          merge-multiple: true
+          path: packages
+      - run: gh release create "$TAG" packages/PlacaMaster-Apple-Silicon.dmg packages/PlacaMaster-Windows.zip packages/PlacaMaster-Setup.exe --verify-tag --notes-file release.md
