@@ -3,6 +3,20 @@ import os
 os.environ["OPENCV_LOG_LEVEL"] = "SILENT"
 os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
 import math, threading, time, queue, sys, uuid
+
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if "--test" in sys.argv and getattr(sys, "frozen", False):
+    import traceback
+
+    def report(*args):
+        with open("smoke-error.txt", "w") as log:
+            traceback.print_exception(*args, file=log)
+        os._exit(1)
+
+    sys.excepthook = report
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -285,6 +299,8 @@ class App:
             k, msg = self.q.get()
             if k == "refresh":
                 self.refresh()
+            elif k == "api":
+                self.info.config(text=msg)
             elif k == "notice":
                 messagebox.showinfo("PlacaMaster", msg)
             else:
@@ -378,7 +394,7 @@ class App:
                 self.q.put(("refresh", ""))
             except Exception:
                 failed[p] = time.monotonic() + 3600
-                self.q.put(("notice", "Consulta veicular indisponível para " + p))
+                self.q.put(("api", "Erro na consulta de " + p))
 
     def term(self):
         return self.search.get().strip().upper().replace("-", "")
@@ -446,7 +462,22 @@ if __name__ == "__main__":
         from fast_alpr import ALPR
 
         ALPR().predict(np.zeros((480, 640, 3), dtype=np.uint8))
-        keyring.get_keyring()
+        assert keyring.get_keyring().priority > 0
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            ROOT = Path(d)
+            DB = ROOT / "test.db"
+            start = lambda *a: None
+            ui = App(r)
+            ui.cams = {i: Camera(i, str(i)) for i in range(12)}
+            for cam in ui.cams.values():
+                cam.frame = (datetime.now(), np.zeros((90, 160, 3), dtype=np.uint8))
+            ui.grid(None)
+            r.update()
+            ui.tick()
+            assert len(ui.tiles) == 12
+            ui.h.db.close()
         r.destroy()
     else:
         App(r)

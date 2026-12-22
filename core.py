@@ -15,7 +15,9 @@ def read_plate(ocr, limit):
         return
     plate = re.sub(r"[- ]", "", ocr.text.upper())
     c = ocr.confidence
-    score = statistics.mean(c) if isinstance(c, list) else float(c)
+    if not plate:
+        return
+    score = statistics.mean(c[: len(plate)]) if isinstance(c, list) else float(c)
     if score >= limit / 100 and re.fullmatch("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}", plate):
         return plate, score
 

@@ -16,7 +16,7 @@ jobs:
       - shell: pwsh
         run: |
           $p = Start-Process dist/PlacaMaster/PlacaMaster.exe -ArgumentList '--test' -PassThru
-          if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { throw 'Falha no teste do aplicativo' }
+          if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { if (Test-Path smoke-error.txt) { Get-Content smoke-error.txt }; throw 'Falha no teste do aplicativo' }
           Compress-Archive dist/PlacaMaster PlacaMaster-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
