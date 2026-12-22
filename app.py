@@ -211,6 +211,23 @@ class App:
         self.h.prune()
         self.r.after(86400000, self.clean)
 
+    def rename(self, cam):
+        name = simpledialog.askstring(
+            "Renomear câmera", "Nome", initialvalue=cam.name, parent=self.r
+        )
+        if name and name.strip():
+            with self.h.db:
+                self.h.db.execute(
+                    "UPDATE cams SET name=? WHERE id=?", (name.strip(), cam.id)
+                )
+            cam.name = name.strip()
+
+    def camera_menu(self, event, cam):
+        menu = tk.Menu(self.r, tearoff=False)
+        menu.add_command(label="Renomear", command=lambda: self.rename(cam))
+        menu.add_command(label="Configurar", command=lambda: self.setup(cam))
+        menu.tk_popup(event.x_root, event.y_root)
+
     def setup(self, cam=None):
         w = tk.Toplevel(self.r)
         w.title("Câmera Intelbras")
@@ -312,10 +329,11 @@ class App:
             tile.pack_propagate(False)
             bar = tk.Frame(tile, bg=CARD)
             bar.pack(fill="x")
-            tk.Button(bar, text="•••", command=lambda c=c: self.setup(c)).pack(
-                side="right"
-            )
-            title = tk.Label(bar, bg=CARD, fg=MINT)
+            options = tk.Label(bar, text="  •••  ", bg=CARD, fg=TEXT, cursor="hand2")
+            options.pack(side="right", ipady=4)
+            options.bind("<Button-1>", lambda e, c=c: self.camera_menu(e, c))
+            title = tk.Label(bar, bg=CARD, fg=MINT, cursor="hand2")
+            title.bind("<Button-1>", lambda e, c=c: self.rename(c))
             title.pack(side="left")
             v = tk.Label(tile, bg="#05090e", fg=TEXT, cursor="hand2")
             v.pack(fill="both", expand=True)
