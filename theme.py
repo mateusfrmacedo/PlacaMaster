@@ -1,161 +1,136 @@
-"""Controles ttk escaláveis para a grade e os diálogos."""
+"""Interface comum do monitor e das janelas de configuração."""
 
-from PIL import Image, ImageDraw, ImageTk
-import sys
+from functools import lru_cache
+from pathlib import Path
+from PySide6.QtCore import Qt, QSize, QRectF
+from PySide6.QtGui import QIcon, QPixmap, QPainter, QImage, QColor
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import (
+    QPushButton,
+    QLabel,
+    QHBoxLayout,
+    QVBoxLayout,
+    QFrame,
+    QApplication,
+    QStyleFactory,
+)
 
-BG = "#0b111b"
-CARD = "#172333"
-TEXT = "#eff5ff"
-MINT = "#56e0bd"
-FONT = "Helvetica Neue" if sys.platform == "darwin" else "Segoe UI"
+ASSETS = Path(__file__).parent / "assets"
+MINT = "#54e0bd"
+FG = "#eaf0f6"
+MUTED = "#95a5b7"
+BASE = "#0c1119"
 
 
-def controls(root, style):
-    root.skin = []
+@lru_cache(maxsize=80)
+def icon(name, color=FG):
+    svg = (
+        (ASSETS / "icons" / (name + ".svg")).read_text().replace("currentColor", color)
+    )
+    pix = QPixmap(64, 64)
+    pix.fill(Qt.transparent)
+    painter = QPainter(pix)
+    QSvgRenderer(svg.encode()).render(painter)
+    painter.end()
+    pix.setDevicePixelRatio(3)
+    return QIcon(pix)
 
-    def sprite(image, size):
-        photo = ImageTk.PhotoImage(image.resize(size, Image.Resampling.LANCZOS))
-        root.skin.append(photo)
-        return photo
 
-    def surface(color, outline=None):
-        image = Image.new("RGBA", (128, 128))
-        ImageDraw.Draw(image).rounded_rectangle(
-            (0, 0, 127, 127), radius=51, fill=color, outline=outline, width=5
-        )
-        return sprite(image, (32, 32))
+def button(name, tip, action, text="", kind="tool"):
+    b = QPushButton(text)
+    if name:
+        b.setIcon(icon(name, "#092e2a" if kind == "primary" else FG))
+    b.setIconSize(QSize(18, 18))
+    b.setObjectName(kind)
+    b.setCursor(Qt.PointingHandCursor)
+    b.setAccessibleName(tip)
+    b.setToolTip(tip)
+    b.setAutoDefault(False)
+    b.clicked.connect(action)
+    if not text:
+        b.setFixedSize(36, 36)
+    return b
 
-    for name, color, hover, pressed, ink, base in [
-        ("TButton", "#2a3b52", "#39506b", "#1e3148", TEXT, CARD),
-        ("Bar.TButton", "#1b2a3e", "#304760", "#23354b", TEXT, BG),
-        ("Primary.TButton", MINT, "#87f0d5", "#35b99a", BG, CARD),
-        ("Add.TButton", MINT, "#87f0d5", "#35b99a", BG, BG),
-    ]:
-        element = name + ".surface"
-        style.element_create(
-            element,
-            "image",
-            surface(color),
-            ("disabled", surface("#223044")),
-            ("pressed", surface(pressed)),
-            ("active", surface(hover)),
-            ("focus", surface(color, "#88bfff")),
-            border=14,
-            padding=0,
-            sticky="nsew",
-        )
-        style.layout(
-            name,
-            [
-                (
-                    element,
-                    {
-                        "sticky": "nswe",
-                        "children": [
-                            (
-                                "Button.padding",
-                                {
-                                    "sticky": "nswe",
-                                    "children": [("Button.label", {"sticky": "nswe"})],
-                                },
-                            )
-                        ],
-                    },
-                )
-            ],
-        )
-        style.configure(
-            name,
-            padding=(16, 10),
-            anchor="center",
-            background=base,
-            foreground=ink,
-            font=(FONT, 11, "bold"),
-        )
-        style.map(
-            name, foreground=[("disabled", "#798ba1")], background=[("active", base)]
-        )
-    root.option_add("*TButton.cursor", "hand2")
-    style.element_create(
-        "Input.surface",
-        "image",
-        surface("#0f1927", "#324459"),
-        ("focus", surface("#0f1927", MINT)),
-        border=14,
-        padding=0,
-        sticky="nswe",
-    )
-    style.layout(
-        "TEntry",
-        [
-            (
-                "Input.surface",
-                {
-                    "sticky": "nswe",
-                    "children": [
-                        (
-                            "Entry.padding",
-                            {
-                                "sticky": "nswe",
-                                "children": [("Entry.textarea", {"sticky": "nswe"})],
-                            },
-                        )
-                    ],
-                },
-            )
-        ],
-    )
-    style.configure(
-        "TEntry", padding=(12, 9), insertcolor=TEXT, fieldbackground="#0f1927"
-    )
-    style.configure(
-        "TCombobox",
-        padding=6,
-        arrowcolor=TEXT,
-        borderwidth=0,
-        lightcolor=CARD,
-        darkcolor=CARD,
-    )
-    style.configure("Treeview", borderwidth=0, relief="flat")
-    style.configure(
-        "Treeview.Heading",
-        relief="flat",
-        borderwidth=0,
-        lightcolor=CARD,
-        darkcolor=CARD,
-    )
-    style.layout(
-        "Vertical.TScrollbar",
-        [
-            (
-                "Vertical.Scrollbar.trough",
-                {
-                    "sticky": "ns",
-                    "children": [
-                        ("Vertical.Scrollbar.thumb", {"expand": True, "sticky": "nswe"})
-                    ],
-                },
-            )
-        ],
-    )
-    style.configure(
-        "Vertical.TScrollbar",
-        background="#385069",
-        troughcolor=BG,
-        lightcolor="#385069",
-        darkcolor="#385069",
-        bordercolor=BG,
-        arrowsize=9,
-    )
-    image = Image.new("RGBA", (96, 96))
-    pen = ImageDraw.Draw(image)
-    for a in (-1, 1):
-        for b in (-1, 1):
-            x, y = 48 + a * 31, 48 + b * 31
-            pen.line(
-                [(x - a * 20, y), (x, y), (x, y - b * 20)],
-                fill=TEXT,
-                width=9,
-                joint="curve",
-            )
-    return sprite(image, (21, 21))
+
+def label(text, style=""):
+    l = QLabel(text)
+    l.setTextFormat(Qt.PlainText)
+    if style:
+        l.setObjectName(style)
+    return l
+
+
+def layout(parent=None, *, vertical=False, pad=0, gap=8):
+    l = (QVBoxLayout if vertical else QHBoxLayout)(parent)
+    l.setContentsMargins(pad, pad, pad, pad)
+    l.setSpacing(gap)
+    return l
+
+
+def pixframe(array):
+    h, w = array.shape[:2]
+    # QImage needs contiguous storage for cropped views.
+    if not array.flags.c_contiguous:
+        array = array.copy()
+    return QImage(array.data, w, h, array.strides[0], QImage.Format_BGR888).copy()
+
+
+def fade(widget, opacity, duration=165):
+    from PySide6.QtCore import QPropertyAnimation, QEasingCurve
+    from PySide6.QtWidgets import QGraphicsOpacityEffect
+
+    if not hasattr(widget, "animation"):
+        effect = QGraphicsOpacityEffect(widget)
+        effect.setOpacity(0)
+        widget.setGraphicsEffect(effect)
+        widget.animation = QPropertyAnimation(effect, b"opacity", widget)
+        widget.animation.setEasingCurve(QEasingCurve.OutCubic)
+    a = widget.animation
+    a.stop()
+    a.setDuration(duration)
+    a.setStartValue(widget.graphicsEffect().opacity())
+    a.setEndValue(opacity)
+    widget.setAttribute(Qt.WA_TransparentForMouseEvents, opacity == 0)
+    a.start()
+
+
+def configure(app):
+    app.setStyle("Fusion")
+    app.setWindowIcon(QIcon(str(ASSETS / "PlacaMaster.png")))
+    app.setStyleSheet("""
+    QWidget {color:#edf2f8;font-size:14px;selection-background-color:#226356;}
+    QWidget#monitor,QDialog,QMessageBox,QInputDialog {background:#0c1119;}
+    QLabel {background:transparent;}
+    QFrame#panel,QFrame#empty {background:#141c27;border-radius:19px;}
+    QFrame#glass {background:rgba(10,17,27,202);border:1px solid rgba(255,255,255,42);border-radius:16px;}
+    QFrame#toast {background:#182a31;border:1px solid #439984;border-radius:16px;}
+    QLabel#heading {font-size:21px;font-weight:650;letter-spacing:-0.4px;}
+    QLabel#strong {font-size:15px;font-weight:600;}
+    QLabel#quiet {color:#9aabbf;font-size:13px;}
+    QLabel#warning {color:#ffc180;font-size:13px;}
+    QLabel#pill {color:#63e7c7;background:#173934;border-radius:11px;padding:3px 9px;font-weight:600;}
+    QLabel#date {color:#64e3c5;font-size:13px;font-weight:600;}
+    QPushButton,QComboBox,QDateEdit,QLineEdit {background:#202c3b;border:1px solid transparent;border-radius:12px;padding:8px 13px;min-height:19px;font-weight:500;}
+    QPushButton#tool {background:#192431;padding:0;}
+    QPushButton#float {background:transparent;padding:0;border-radius:11px;}
+    QPushButton:hover,QPushButton#tool:hover,QPushButton#float:hover,QComboBox:hover {background:#304257;}
+    QPushButton:pressed,QPushButton#float:pressed {background:#3e596e;}
+    QPushButton#primary {background:#54e0bd;color:#092e2a;font-weight:650;}
+    QPushButton#primary:hover {background:#88efd7;}
+    QPushButton#danger {color:#ffa69e;background:#39232b;}
+    QPushButton:disabled {color:#6d8093;background:#17212e;}
+    QLineEdit {background:#0e151f;border-color:#283747;font-weight:400;}
+    QLineEdit:focus,QPushButton:focus,QComboBox:focus {border-color:#54e0bd;}
+    QComboBox::drop-down {border:none;width:24px;}
+    QComboBox {padding-right:23px;}
+    QMenu,QComboBox QAbstractItemView,QCalendarWidget QWidget {background:#182331;color:#edf2f8;border:1px solid #2b3a4a;padding:5px;}
+    QMenu::item {padding:9px 18px;border-radius:7px;}
+    QMenu::item:selected {background:#2b4054;}
+    QMenu::separator {height:1px;background:#324355;margin:5px;}
+    QListWidget {border:0;background:transparent;outline:0;}
+    QScrollBar:vertical {width:6px;background:transparent;}
+    QScrollBar::handle:vertical {background:#394958;border-radius:3px;min-height:24px;}
+    QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
+    QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
+    QToolTip {background:#233243;color:#edf2f8;padding:5px;border:0;}
+    """)

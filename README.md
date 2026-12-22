@@ -6,15 +6,19 @@ Monitor para Windows x64 e macOS Apple Silicon com Intelbras, RTSP personalizado
 
 ![Grade de câmeras e placas brasileiras](docs/grade.png)
 
-Capturas feitas no macOS com o aplicativo em modo de demonstração, dados fictícios e câmeras desconectadas. Os controles do Windows podem ter aparência diferente.
+Capturas da interface PySide6 no macOS com cenas geradas por IA e registros fictícios. As placas dos cartões são exemplos independentes das imagens. A aparência pode variar no Windows.
+
+Passe o ponteiro sobre o vídeo para revelar os controles. Na barra superior, use as setas circulares para verificar atualizações, a seta para baixo para exportar o Excel e o sino para silenciar os avisos visuais de novas passagens. O botão ao lado do sino oculta o histórico sem interromper as leituras.
 
 ## Zoom e área de leitura
 
-Clique em **Zoom** acima do vídeo na grade. Em tela cheia, clique com o botão direito no vídeo e escolha **Zoom e área de leitura**. O editor mostra um quadro congelado da imagem inteira. Arraste para marcar um retângulo e clique em **Aplicar**. O vídeo ao vivo passa a mostrar o recorte e o FastALPR só recebe os pixels dessa área na resolução original. As outras câmeras continuam funcionando normalmente.
+![Seleção da região para leitura de placas](docs/zoom.png)
+
+Passe o ponteiro sobre o vídeo e clique no ícone de enquadramento. Em tela cheia, clique com o botão direito no vídeo e escolha **Zoom e área de leitura**. O editor mostra um quadro congelado da imagem inteira. Arraste para marcar um retângulo e clique em **Aplicar**. O vídeo ao vivo passa a mostrar o recorte e o FastALPR só recebe os pixels dessa área na resolução original. As outras câmeras continuam funcionando normalmente.
 
 - Deixe espaço para a placa inteira aparecer em pelo menos dois quadros. O zoom digital não recupera detalhes perdidos por desfoque ou baixa resolução.
-- **Zoom ✓** indica uma área ativa. Clique de novo para refazer a seleção. **Cancelar** ou **Esc** mantém o recorte anterior.
-- Para remover o recorte, escolha **••• → Voltar à imagem inteira**. Essa opção funciona mesmo sem sinal.
+- **Zoom** indica uma área ativa. Clique de novo para refazer a seleção. **Cancelar** ou **Esc** mantém o recorte anterior.
+- Para remover o recorte, escolha **••• → Remover zoom**. Essa opção funciona mesmo sem sinal.
 - A seleção fica salva por câmera neste computador. A posição acompanha mudanças de resolução. Se mover a câmera ou girar o celular, confira a área novamente. Ao alterar a fonte da câmera, o programa restaura a imagem inteira.
 
 ## Teste com iPhone 12 via RTSP
@@ -58,7 +62,7 @@ Para as integrações pagas, as variáveis de ambiente descritas abaixo precisam
 2. Abra **PlacaMaster** com internet na primeira execução para baixar os modelos. Aguarde o aviso de inicialização desaparecer.
 3. No computador conectado à rede das câmeras, clique em **+ Câmera**. Use uma conta de visualização. Nomeie a câmera conforme a posição, por exemplo *Bomba 3*.
 4. Em **Fonte**, escolha **Intelbras**. Informe IP ou IP com porta, usuário, senha, canal e fluxo. Exemplo de endereço fictício `192.168.1.20:554`. Para um DVR/NVR repita o endereço e varie o canal de 1 em diante. Para câmeras IP individuais use o endereço de cada uma e normalmente o canal 1. Confirme o RTSP e a porta no aparelho. [Padrão de URL Intelbras](https://forum.intelbras.com.br/viewtopic.php?t=56068).
-5. Comece com fluxo 0 (principal). O fluxo 1 (extra) reduz a carga, mas pode perder detalhes da placa. Verifique os dois se necessário. Clique no nome acima do vídeo ou use **••• → Renomear** para mudar o nome sem alterar a conexão. Os nomes dos prints são exemplos. Passagens anteriores conservam o nome da época. Use **••• → Configurar** para recadastrar ou remover uma câmera. A remoção preserva o histórico.
+5. Comece com fluxo 0 (principal). O fluxo 1 (extra) reduz a carga, mas pode perder detalhes da placa. Verifique os dois se necessário. Clique no nome acima do vídeo ou use **••• → Renomear** para mudar o nome sem alterar a conexão. Os nomes dos prints são exemplos. Passagens anteriores conservam o nome da época. Use **••• → Configurar câmera** para recadastrar ou remover uma câmera. A remoção preserva o histórico.
 
 Clique no ícone de expandir ao lado de **Zoom** ou dê dois cliques no vídeo para ocupar a tela inteira. O painel e a barra superior ficam ocultos. Mova o ponteiro para mostrar o botão de saída, pressione **Esc** ou dê outro duplo clique para voltar. Na grade, use **Ocultar painel** para dar mais espaço a todas as câmeras. Todas continuam em análise. Mantenha o programa aberto e o computador ligado, sem suspensão. A aplicação não grava vídeos e não recupera passagens durante interrupções.
 
@@ -205,7 +209,7 @@ Comece com uma câmera da entrada. Confira manualmente passagens de dia e à noi
 
 ## Desenvolvimento
 
-No Mac ARM64, use Python 3.13 com Tk. Para compilar e testar o DMG execute
+No Mac ARM64, use Python 3.13. Para compilar e testar o DMG execute
 
 ```bash
 python3.13 -m venv .venv
@@ -217,7 +221,7 @@ python -m unittest
 
 O script também aceita `--sample caminho-da-imagem.png` para validar OCR em uma imagem de teste. A publicação por tag exige que as duas plataformas concluam seus testes.
 
-Use Python 3.13 com Tk. No PowerShell execute na pasta do projeto
+Use Python 3.13. No PowerShell execute na pasta do projeto
 
 ```powershell
 python -m venv .venv
@@ -234,7 +238,7 @@ O teste do aplicativo usa imagens sintéticas e banco temporário. O fluxo Windo
 | Arquivo | Responsabilidade |
 | --- | --- |
 | [cameras.py](cameras.py) | Descoberta de dispositivos, RTSP, captura e prévia |
-| [app.py](app.py) | Interface Tk, conexões RTSP, processamento em segundo plano e consultas |
+| [app.py](app.py) | Interface PySide6, conexões RTSP, processamento em segundo plano e consultas |
 | [core.py](core.py) | Validação brasileira, visitas, banco SQLite, Excel e interpretação da API |
 | [badges.py](badges.py) | Composição das miniaturas com os dois PNGs da raiz |
 | [test_core.py](test_core.py) e [test_api.py](test_api.py) | Testes de regras e respostas simuladas sem usar créditos |
@@ -242,3 +246,8 @@ O teste do aplicativo usa imagens sintéticas e banco temporário. O fluxo Windo
 | [Windows e macOS](.github/workflows/windows.yml) | Compilação, teste do executável, instalação silenciosa, teste após instalação e publicação |
 
 Veja os [testes no GitHub Actions](https://github.com/mateusfrmacedo/PlacaMaster/actions) e as [versões publicadas](https://github.com/mateusfrmacedo/PlacaMaster/releases). Para relatar um problema, informe versão do Windows, versão do aplicativo, modelo do DVR, canal, fluxo e o sintoma. Oculte dados de clientes e credenciais.
+
+
+## Interface e créditos
+
+A janela usa [PySide6 Essentials](https://pypi.org/project/PySide6-Essentials/) e ícones [Lucide](https://lucide.dev/) com [licença incluída](assets/icons/LICENSE). Consulte [monitor.py](monitor.py) para vídeo, cartões e zoom, [dialogs.py](dialogs.py) para os cadastros e [theme.py](theme.py) para o tema. Os testes de interface em [test_interface.py](test_interface.py) usam um banco temporário.

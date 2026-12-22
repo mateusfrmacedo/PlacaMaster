@@ -4,3 +4,4 @@ Pillow==13.0.0
 keyring==25.7.0
 cv2-enumerate-cameras==1.4.0; sys_platform == "win32"
 pyobjc-framework-AVFoundation==13.1; sys_platform == "darwin"
+PySide6-Essentials==6.12.1

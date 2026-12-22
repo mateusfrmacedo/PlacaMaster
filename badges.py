@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageFont
+from PySide6.QtGui import QImage
 
 
 @lru_cache(maxsize=2)
@@ -29,4 +30,5 @@ def badge(plate):
     ImageDraw.Draw(mask).text((0, 0), text, font=font, fill=255)
     mask = mask.crop(mask.getbbox()).resize((496 if modern else 540, 108))
     image.paste((8, 11, 15, 255), (62 if modern else 30, 70), mask)
-    return ImageTk.PhotoImage(image.resize((120, 40), Image.Resampling.LANCZOS))
+    image = image.resize((360, 120), Image.Resampling.LANCZOS)
+    return QImage(image.tobytes(), 360, 120, QImage.Format_RGBA8888).copy()

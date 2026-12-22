@@ -5,7 +5,7 @@ test "$(uname -m)" = arm64
 version="$(python -c 'from version import VERSION; print(VERSION)')"
 python -m PyInstaller --noconfirm --windowed --icon assets/PlacaMaster.icns --target-arch arm64 \
   --osx-bundle-identifier com.mateusfrmacedo.PlacaMaster \
-  --add-data "placa-antiga.png:." --add-data "placa-mercosul.png:." \
+  --add-data "assets:assets" --add-data "placa-antiga.png:." --add-data "placa-mercosul.png:." \
   --collect-all fast_plate_ocr --collect-all open_image_models \
   --collect-all fast_alpr --collect-all onnxruntime \
   --hidden-import keyring.backends.macOS --name PlacaMaster app.py
