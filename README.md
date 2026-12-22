@@ -1,14 +1,26 @@
 # PlacaMaster
 
-Monitor para Windows x64 com câmeras Intelbras via RTSP, reconhecimento local de placas brasileiras pelo [FastALPR](https://github.com/ankandrew/fast-alpr) e histórico exportável. Versão piloto para validação no local.
+Monitor para Windows x64 e macOS Apple Silicon com câmeras Intelbras via RTSP, reconhecimento local de placas brasileiras pelo [FastALPR](https://github.com/ankandrew/fast-alpr) e histórico exportável. Versão piloto para validação no local.
 
-[**Baixar instalador para Windows x64**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe) · [Versões e ZIP portátil](https://github.com/mateusfrmacedo/PlacaMaster/releases)
+[**Baixar para Mac com Apple Silicon**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Apple-Silicon.dmg) · [**Baixar instalador para Windows x64**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe) · [Versões e ZIP portátil](https://github.com/mateusfrmacedo/PlacaMaster/releases)
 
 ![Grade de câmeras e placas brasileiras](docs/grade.png)
 
 Capturas feitas no macOS com o aplicativo em modo de demonstração, dados fictícios e câmeras desconectadas. Os controles do Windows podem ter aparência diferente.
 
-## Instalação e configuração do DVR
+## Instalação no Mac com Apple Silicon
+
+O pacote é nativo ARM64 para Macs com chip da Apple. Não inclui binários para Mac Intel. Não é necessário instalar Python ou Rosetta.
+
+1. Baixe **PlacaMaster-Apple-Silicon.dmg** pela página de versões do projeto. Abra o arquivo e arraste **PlacaMaster** para **Aplicativos**. Ejete a imagem de disco.
+2. Abra o programa pela pasta Aplicativos. O pacote tem assinatura ad hoc local, sem certificado Developer ID ou notarização da Apple. O macOS pode bloquear a primeira abertura. Confira a origem do arquivo e siga as [orientações da Apple para abrir apps com segurança](https://support.apple.com/pt-br/102445).
+3. Use internet no primeiro acesso para carregar os modelos. Permita o acesso à rede local para alcançar o DVR. As credenciais são armazenadas nas Chaves do macOS. Para adicionar a câmera, siga os passos 3 a 5 abaixo.
+4. O histórico fica em `~/Library/Application Support/PlacaMaster/placas.db`. Cada computador usa o próprio banco. Não há sincronização com o Windows. Use **⌘V** ao colar a placa no navegador.
+5. Para atualizar, use **Atualizações**. O aplicativo verifica o DMG e abre a imagem de disco. Substitua a cópia em Aplicativos e reabra o programa. Os dados ficam fora do pacote. Os downloads ficam em `~/Library/Application Support/PlacaMaster/updates`.
+
+Para as integrações pagas, as variáveis de ambiente descritas abaixo precisam estar disponíveis no processo do aplicativo. Variáveis definidas apenas no Terminal não são herdadas ao abrir pelo Finder. A consulta manual com o token digitado no aplicativo continua disponível.
+
+## Instalação no Windows e configuração do DVR
 
 1. Execute **PlacaMaster-Setup.exe**. A instalação é por usuário. Se preferir o ZIP, extraia a pasta inteira e mantenha a subpasta `_internal` junto do executável. Os arquivos não têm assinatura digital.
 2. Abra **PlacaMaster** com internet na primeira execução para baixar os modelos. Aguarde **IA ativa**.
@@ -136,7 +148,7 @@ Esses números se referem a consultas, não ao total de passagens. Se um cliente
 
 ### Atualizar pelo próprio aplicativo
 
-A partir da **v0.3.0**, a versão para Windows verifica o GitHub ao iniciar e a cada 24 horas enquanto estiver aberta. A verificação envia ao GitHub uma requisição de versão, sem placas nem credenciais do DVR. Quando houver uma versão estável mais recente, o botão muda para **Atualizar vX.Y.Z**. Também é possível clicar em **Atualizações** a qualquer momento.
+Desde a **v0.3.0** no Windows e a **v0.5.0** no Mac, o programa verifica o GitHub ao iniciar e a cada 24 horas enquanto estiver aberta. A verificação envia ao GitHub uma requisição de versão, sem placas nem credenciais do DVR. Quando houver uma versão estável mais recente, o botão muda para **Atualizar vX.Y.Z**. Também é possível clicar em **Atualizações** a qualquer momento.
 
 1. Para migrar de versões anteriores à v0.3.0, baixe uma vez o [instalador atual](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe).
 2. Nas atualizações seguintes, clique no botão do aplicativo. Confira a versão e as notas disponíveis. Se preferir adiar, escolha **Não**. O programa não instala nada sozinho.
@@ -144,11 +156,11 @@ A partir da **v0.3.0**, a versão para Windows verifica o GitHub ao iniciar e a 
 4. O aplicativo confere o tamanho e o SHA-256 publicados na [API de releases do GitHub](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). Se a verificação falhar, a instalação não é iniciada. A validação depende da integridade do repositório e não equivale a uma assinatura digital do fabricante.
 5. Quando o instalador abrir, o aplicativo fecha. Conclua o assistente e reabra o PlacaMaster. **Durante a instalação não há registros de novas passagens.** Se cancelar no assistente, reabra a versão anterior.
 
-O botão usa o instalador mesmo quando o aplicativo foi aberto pelo ZIP. Para continuar no modo portátil, baixe manualmente o ZIP da nova versão. Se a rede bloquear o GitHub, o monitoramento local permanece disponível. O instalador baixado fica em `%LOCALAPPDATA%\PlacaMaster\updates` e pode ser apagado após concluir a instalação.
+No Windows, o botão usa o instalador mesmo quando o aplicativo foi aberto pelo ZIP. Para continuar no modo portátil, baixe manualmente o ZIP da nova versão. Se a rede bloquear o GitHub, o monitoramento local permanece disponível. O instalador baixado fica em `%LOCALAPPDATA%\PlacaMaster\updates` e pode ser apagado após concluir a instalação.
 
 ### Publicar uma versão
 
-Use uma tag estável crescente no formato `vX.Y.Z`. Para exibir notas no aplicativo, inclua no mesmo commit um arquivo `docs/releases/vX.Y.Z.md` com as novidades mais importantes nos primeiros 600 caracteres. Atualize também `version.py` e `setup.iss` para manter as compilações locais alinhadas. O GitHub Actions usa a tag para definir a versão do executável e do instalador. Ao enviar a tag ao GitHub, o fluxo testa o aplicativo e publica a release com o ZIP e o instalador. Confirme que a release correta aparece como **Latest** e preserve o nome `PlacaMaster-Setup.exe`. Alterações apenas na branch principal não acionam atualizações nos computadores do posto.
+Use uma tag estável crescente no formato `vX.Y.Z`. Para exibir notas no aplicativo, inclua no mesmo commit um arquivo `docs/releases/vX.Y.Z.md` com as novidades mais importantes nos primeiros 600 caracteres. Atualize também `version.py` e `setup.iss` para manter as compilações locais alinhadas. O GitHub Actions usa a tag para definir a versão do executável e do instalador. Ao enviar a tag ao GitHub, o fluxo testa o aplicativo e publica a release com o ZIP e o instalador. Confirme que a release correta aparece como **Latest** e preserve os nomes `PlacaMaster-Setup.exe` e `PlacaMaster-Apple-Silicon.dmg`. Alterações apenas na branch principal não acionam atualizações nos computadores do posto.
 
 ### Backup e recuperação
 
@@ -161,6 +173,18 @@ O histórico local não é criptografado pelo aplicativo. Proteja a pasta, as c�
 Comece com uma câmera da entrada. Confira manualmente passagens de dia e à noite, incluindo motos. Compare placas corretas, incorretas e ausentes com as passagens reais. Verifique reflexos, ângulo, foco e movimento se houver falhas de leitura. Repita com todos os canais ativos e confira horários e registros no Excel.
 
 ## Desenvolvimento
+
+No Mac ARM64, use Python 3.13 com Tk. Para compilar e testar o DMG execute
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt pyinstaller
+python -m unittest
+./build-macos.sh
+```
+
+O script também aceita `--sample caminho-da-imagem.png` para validar OCR em uma imagem de teste. A publicação por tag exige que as duas plataformas concluam seus testes.
 
 Use Python 3.13 com Tk. No PowerShell execute na pasta do projeto
 
@@ -183,6 +207,6 @@ O teste do aplicativo usa imagens sintéticas e banco temporário. O fluxo Windo
 | [badges.py](badges.py) | Composição das miniaturas com os dois PNGs da raiz |
 | [test_core.py](test_core.py) e [test_api.py](test_api.py) | Testes de regras e respostas simuladas sem usar créditos |
 | [setup.iss](setup.iss) | Instalador Inno Setup por usuário |
-| [Windows](.github/workflows/windows.yml) | Compilação, teste do executável, instalação silenciosa, teste após instalação e publicação |
+| [Windows e macOS](.github/workflows/windows.yml) | Compilação, teste do executável, instalação silenciosa, teste após instalação e publicação |
 
 Veja os [testes no GitHub Actions](https://github.com/mateusfrmacedo/PlacaMaster/actions) e as [versões publicadas](https://github.com/mateusfrmacedo/PlacaMaster/releases). Para relatar um problema, informe versão do Windows, versão do aplicativo, modelo do DVR, canal, fluxo e o sintoma. Oculte dados de clientes e credenciais.
