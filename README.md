@@ -67,6 +67,25 @@ A integração usa `GET https://wdapi2.com.br/v3/basico-fipe/{placa}` por HTTPS 
 
 Segundo a [documentação de cobrança e erros](https://apiplacas.com.br/documentacao), a rota combinada pode consumir **dois blocos**. O custo da parte FIPE depende da configuração da chave. Confira os valores no painel antes de habilitar a consulta automática. Para estimar o orçamento mensal, multiplique o número esperado de placas distintas pelo custo combinado informado pelo fornecedor e considere tentativas adicionais. A aplicação não consulta o saldo nem mostra preços.
 
+### Quanto reservar por mês
+
+A [tabela pública da API Placas](https://apiplacas.com.br/valores) indica R$ 0,03 pela consulta simples (inclui modelo e ano quando disponíveis) e R$ 0,05 pela FIPE. Se os dois blocos forem cobrados por esses valores, a estimativa é **R$ 0,08 por consulta combinada**. O aplicativo usa a rota combinada. O valor efetivo depende do produto associado à chave e dos blocos retornados. Confirme os preços antes de comprar créditos.
+
+| Consultas combinadas cobradas no mês | Custo estimado |
+| ---: | ---: |
+| 100 | R$ 8,00 |
+| 1.000 | R$ 80,00 |
+| 3.000 | R$ 240,00 |
+| 10.000 | R$ 800,00 |
+
+Esses números se referem a consultas, não ao total de passagens. Se um cliente passar 20 vezes no mês e a primeira consulta tiver retorno utilizável, a aplicação reutiliza esse resultado. Para controlar o gasto, faça consultas manuais apenas quando precisar dos dados.
+
+### Alternativas gratuitas para avaliação
+
+- A [FIPE API](https://fipe.api.br/blog/precificacao-fipe-api-seguradoras) oferece 10 consultas por placa bem-sucedidas por mês no token gratuito. A [cota específica de placas](https://fipe.api.br/mcp) é separada da cota de consultas gerais da tabela. A rota está em fase Alpha e pode retornar várias versões. É um fornecedor diferente, sem integração nesta versão. Sua chave não funciona no botão FIPE do PlacaMaster.
+- Para conferir modelo e ano manualmente, o [site Placadata](https://placadata.com/) oferece consulta gratuita pelo navegador. A oferta do site não implica acesso gratuito à API para automação.
+- Avalie as condições de uso de cada serviço antes de enviar placas de clientes. Não foi confirmada uma opção gratuita ilimitada para consultas automáticas por placa com preço FIPE.
+
 ### Como interpretar o resultado
 
 - O painel mostra modelo, cor, tipo, espécie, ano, valor e referência quando disponíveis. O campo de ano prioriza o ano-modelo e pode usar o campo genérico de ano quando for o único retornado. Não se deduz a finalidade profissional de um veículo pela câmera.
