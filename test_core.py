@@ -14,7 +14,7 @@ class Test(unittest.TestCase):
     def test_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             h = History(":memory:")
-        self.addCleanup(h.db.close)
+            self.addCleanup(h.db.close)
             for days in (0, 95, 101):
                 h.add(datetime.now() - timedelta(days=days), "Pista", "ABC1234", 0.965)
             h.prune()
