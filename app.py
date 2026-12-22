@@ -18,6 +18,9 @@ if "--test" in sys.argv and getattr(sys, "frozen", False):
 
     sys.excepthook = report
 from pathlib import Path
+
+if sys.platform == "darwin" and Path("/etc/ssl/cert.pem").is_file():
+    os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/cert.pem")
 from badges import badge
 import updater, subprocess
 from core import Visits, lookup_placafipe
@@ -33,7 +36,11 @@ BG = "#0b111b"
 CARD = "#172333"
 TEXT = "#eff5ff"
 MINT = "#56e0bd"
-ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "PlacaMaster"
+ROOT = (
+    Path.home() / "Library" / "Application Support"
+    if sys.platform == "darwin"
+    else Path(os.getenv("LOCALAPPDATA", Path.home()))
+) / "PlacaMaster"
 DB = ROOT / "placas.db"
 
 
@@ -439,8 +446,11 @@ class App:
                 try:
                     if not msg:
                         raise OSError()
-                    subprocess.Popen([str(msg)], cwd=str(msg.parent))
-                except OSError:
+                    if sys.platform == "darwin":
+                        subprocess.run(["/usr/bin/open", str(msg)], check=True)
+                    else:
+                        subprocess.Popen([str(msg)], cwd=str(msg.parent))
+                except (OSError, subprocess.CalledProcessError):
                     self.busy = False
                     self.release = None
                     self.update_btn.config(text="Atualizações", state="normal")
@@ -830,7 +840,17 @@ if __name__ == "__main__":
         import numpy as np
         from fast_alpr import ALPR
 
-        ALPR().predict(np.zeros((480, 640, 3), dtype=np.uint8))
+        model = ALPR()
+        model.predict(np.zeros((480, 640, 3), dtype=np.uint8))
+        if "--sample" in sys.argv:
+            sample = sys.argv[sys.argv.index("--sample") + 1]
+            assert any(hit.ocr and hit.ocr.text for hit in model.predict(sample))
+        if sys.platform == "darwin":
+            import platform
+
+            assert platform.machine() == "arm64"
+            assert cv2.videoio_registry.hasBackend(cv2.CAP_FFMPEG)
+
         assert keyring.get_keyring().priority > 0
         import tempfile
 

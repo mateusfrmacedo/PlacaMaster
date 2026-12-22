@@ -1,5 +1,6 @@
 """Atualizações estáveis do repositório oficial."""
 
+import sys
 import hashlib
 import json
 import re
@@ -11,7 +12,11 @@ from version import VERSION
 
 REPO = "mateusfrmacedo/PlacaMaster"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
-SETUP = "PlacaMaster-Setup.exe"
+SETUP = (
+    "PlacaMaster-Apple-Silicon.dmg"
+    if sys.platform == "darwin"
+    else "PlacaMaster-Setup.exe"
+)
 
 
 def number(version):
@@ -63,7 +68,7 @@ def download(release, folder, progress):
     path = None
     try:
         with fetch(release["url"]) as response, tempfile.NamedTemporaryFile(
-            dir=folder, prefix="PlacaMaster-", suffix=".exe", delete=False
+            dir=folder, prefix="PlacaMaster-", suffix=Path(SETUP).suffix, delete=False
         ) as file:
             path = Path(file.name)
             while chunk := response.read(1024 * 512):
