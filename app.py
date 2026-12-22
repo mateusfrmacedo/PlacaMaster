@@ -30,6 +30,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import cv2, keyring
 import cameras
+import zoom
 from PIL import Image, ImageTk
 from core import History, url, read_plate, lookup, FIELDS, json, datetime
 
@@ -50,7 +51,8 @@ def start(fn, *args):
 
 
 class Camera:
-    def __init__(self, id, name):
+    def __init__(self, id, name, area=None):
+        self.area = area
         self.id = id
         self.name = name
         self.frame = None
@@ -127,7 +129,8 @@ class App:
         self.q = queue.Queue()
         self.jobs = queue.Queue()
         self.cams = {
-            i: Camera(i, n) for i, n in self.h.db.execute("SELECT * FROM cams")
+            i: Camera(i, n, self.h.area(i))
+            for i, n in self.h.db.execute("SELECT * FROM cams")
         }
         style.map(
             "TCombobox",
@@ -246,8 +249,32 @@ class App:
                 )
             cam.name = name.strip()
 
+    def set_area(self, cam, area):
+        self.h.set_area(cam.id, area)
+        cam.area = area
+
+    def edit_area(self, cam):
+        frame = cam.frame
+        if frame is None:
+            messagebox.showinfo(
+                "Área de leitura",
+                "Aguarde a câmera receber vídeo para selecionar uma área.",
+                parent=self.r,
+            )
+            return
+        return zoom.Editor(self.r, cam, frame[1], lambda area: self.set_area(cam, area))
+
     def camera_menu(self, event, cam):
         menu = tk.Menu(self.r, tearoff=False)
+        menu.add_command(
+            label="Zoom e área de leitura", command=lambda: self.edit_area(cam)
+        )
+        if cam.area:
+            menu.add_command(
+                label="Voltar à imagem inteira",
+                command=lambda: self.set_area(cam, None),
+            )
+        menu.add_separator()
         menu.add_command(label="Renomear", command=lambda: self.rename(cam))
         menu.add_command(label="Configurar", command=lambda: self.setup(cam))
         menu.tk_popup(event.x_root, event.y_root)
@@ -422,6 +449,7 @@ class App:
                 except keyring.errors.PasswordDeleteError:
                     pass
                 self.h.db.execute("DELETE FROM cams WHERE id=?", (id,))
+                self.h.set_area(id, None)
                 del self.cams[id]
                 finish()
 
@@ -498,7 +526,9 @@ class App:
                     "Credenciais", "Falha ao salvar no cofre do sistema.", parent=w
                 )
             self.h.db.execute("REPLACE INTO cams VALUES(?,?)", (id, n))
-            self.cams[id] = Camera(id, n)
+            if cam and cameras.decode(source) != (mode, original):
+                self.h.set_area(id, None)
+            self.cams[id] = Camera(id, n, self.h.area(id))
             finish()
 
         if cam:
@@ -541,10 +571,16 @@ class App:
             options = tk.Label(bar, text="  •••  ", bg=CARD, fg=TEXT, cursor="hand2")
             options.pack(side="right", ipady=4)
             options.bind("<Button-1>", lambda e, c=c: self.camera_menu(e, c))
+            zoom_button = tk.Label(
+                bar, text="Zoom", bg=CARD, fg=TEXT, cursor="hand2", padx=6
+            )
+            zoom_button.pack(side="right", ipady=4)
+            zoom_button.bind("<Button-1>", lambda e, c=c: self.edit_area(c))
             title = tk.Label(bar, bg=CARD, fg=MINT, cursor="hand2")
             title.bind("<Button-1>", lambda e, c=c: self.rename(c))
             title.pack(side="left")
             v = tk.Label(tile, bg="#05090e", fg=TEXT, cursor="hand2")
+            v.zoom_button = zoom_button
             v.pack(fill="both", expand=True)
             v.bind("<Double-Button-1>", lambda e, c=c: self.grid(None if focus else c))
             self.tiles[c] = (title, v)
@@ -664,13 +700,21 @@ class App:
                 self.status.config(text=msg)
         for c, (title, v) in self.tiles.items():
             title.config(text="  " + c.name)
+            v.zoom_button.config(
+                text="Zoom ✓" if c.area else "Zoom", fg=MINT if c.area else TEXT
+            )
             f = c.frame
             if f is None:
                 v.config(image="", text=c.state)
                 v.last = None
-            elif getattr(v, "last", None) != f[0]:
-                v.last = f[0]
-                a = f[1]
+            elif getattr(v, "last", None) != (
+                f[0],
+                c.area,
+                v.winfo_width(),
+                v.winfo_height(),
+            ):
+                v.last = (f[0], c.area, v.winfo_width(), v.winfo_height())
+                a = zoom.crop(f[1], c.area)
                 h, w = a.shape[:2]
                 scale = min(v.winfo_width() / w, v.winfo_height() / h)
                 a = cv2.resize(a, (max(1, int(w * scale)), max(1, int(h * scale))))
@@ -707,12 +751,15 @@ class App:
                     continue
                 last[c] = f[0]
                 try:
-                    for result in model.predict(f[1]):
+                    area = c.area
+                    for result in model.predict(zoom.crop(f[1], area)):
+                        if c.area != area:
+                            break
                         pair = read_plate(result.ocr)
                         if not pair or not c.running:
                             continue
                         p, s = pair
-                        if not visits.accept(c.id, f[0], p):
+                        if not visits.accept((c.id, area), f[0], p):
                             continue
                         hist.add(f[0], c.name, p, s)
                         self.q.put(("refresh", ""))
@@ -1067,6 +1114,15 @@ if __name__ == "__main__":
             r.update()
             ui.tick()
             assert len(ui.tiles) == 12
+            editor = ui.edit_area(ui.cams[0])
+            r.update()
+            editor.canvas.event_generate("<ButtonPress-1>", x=10, y=10)
+            editor.canvas.event_generate("<ButtonRelease-1>", x=130, y=70)
+            editor.commit()
+            assert ui.cams[0].area and ui.h.area(0) == ui.cams[0].area
+            ui.tick()
+            ui.set_area(ui.cams[0], None)
+            assert ui.h.area(0) is None
             ui.h.db.close()
         r.destroy()
     else:

@@ -8,6 +8,15 @@ Monitor para Windows x64 e macOS Apple Silicon com Intelbras, RTSP personalizado
 
 Capturas feitas no macOS com o aplicativo em modo de demonstração, dados fictícios e câmeras desconectadas. Os controles do Windows podem ter aparência diferente.
 
+## Zoom e área de leitura
+
+Clique em **Zoom** acima do vídeo, na grade ou em tela cheia. O editor mostra um quadro congelado da imagem inteira. Arraste para marcar um retângulo e clique em **Aplicar**. O vídeo ao vivo passa a mostrar o recorte e o FastALPR só recebe os pixels dessa área na resolução original. As outras câmeras continuam funcionando normalmente.
+
+- Deixe espaço para a placa inteira aparecer em pelo menos dois quadros. O zoom digital não recupera detalhes perdidos por desfoque ou baixa resolução.
+- **Zoom ✓** indica uma área ativa. Clique de novo para refazer a seleção. **Cancelar** ou **Esc** mantém o recorte anterior.
+- Para remover o recorte, escolha **••• → Voltar à imagem inteira**. Essa opção funciona mesmo sem sinal.
+- A seleção fica salva por câmera neste computador. A posição acompanha mudanças de resolução. Se mover a câmera ou girar o celular, confira a área novamente. Ao alterar a fonte da câmera, o programa restaura a imagem inteira.
+
 ## Teste com iPhone 12 via RTSP
 
 1. Conecte o iPhone e o computador à mesma rede local. Se o computador estiver no cabo, confira se ele alcança os aparelhos do Wi-Fi.

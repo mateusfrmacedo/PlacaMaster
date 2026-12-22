@@ -121,6 +121,7 @@ class History:
  CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,stamp TEXT,camera TEXT,plate TEXT,score REAL,info TEXT);
  CREATE INDEX IF NOT EXISTS dates ON events(stamp);
  CREATE INDEX IF NOT EXISTS plates ON events(plate,stamp);
+ CREATE TABLE IF NOT EXISTS regions(camera TEXT PRIMARY KEY,area TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS cams(id TEXT PRIMARY KEY,name TEXT);
  CREATE TABLE IF NOT EXISTS quotes(plate TEXT,month TEXT,info TEXT,PRIMARY KEY(plate,month));
  CREATE TABLE IF NOT EXISTS vehicles(plate TEXT PRIMARY KEY, info TEXT NOT NULL, month TEXT NOT NULL);
@@ -128,6 +129,21 @@ class History:
  CREATE TABLE IF NOT EXISTS owners(plate TEXT PRIMARY KEY,name TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS fuel(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE);
  PRAGMA foreign_keys=ON;""")
+
+    def area(self, cam):
+        row = self.db.execute(
+            "SELECT area FROM regions WHERE camera=?", (cam,)
+        ).fetchone()
+        return tuple(json.loads(row[0])) if row else None
+
+    def set_area(self, cam, area):
+        with self.db:
+            if area is None:
+                self.db.execute("DELETE FROM regions WHERE camera=?", (cam,))
+            else:
+                self.db.execute(
+                    "REPLACE INTO regions VALUES(?,?)", (cam, json.dumps(area))
+                )
 
     def vehicle(self, plate, month=None):
         row = self.db.execute(
