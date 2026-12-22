@@ -1,7 +1,7 @@
 import os
 
 os.environ["OPENCV_LOG_LEVEL"] = "SILENT"
-os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
+os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_flags;prefer_tcp"
 import math, threading, time, queue, sys, uuid
 
 if sys.stderr is None:
@@ -29,6 +29,7 @@ from tkinter import simpledialog
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import cv2, keyring
+import cameras
 from PIL import Image, ImageTk
 from core import History, url, read_plate, lookup, FIELDS, json, datetime
 
@@ -64,16 +65,7 @@ class Camera:
                 source = keyring.get_password("PlacaMaster", self.id)
                 if not source:
                     raise ValueError()
-                cap = cv2.VideoCapture(
-                    source,
-                    cv2.CAP_FFMPEG,
-                    [
-                        cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,
-                        6000,
-                        cv2.CAP_PROP_READ_TIMEOUT_MSEC,
-                        6000,
-                    ],
-                )
+                cap = cameras.capture(source)
                 last = 0
                 while self.running:
                     ok, img = cap.read()
@@ -248,30 +240,154 @@ class App:
         menu.tk_popup(event.x_root, event.y_root)
 
     def setup(self, cam=None):
+        from cameras import (
+            INTEL,
+            RTSP,
+            USB,
+            IPHONE,
+            KINDS,
+            devices,
+            decode,
+            encode,
+            intel_fields,
+        )
+
         w = tk.Toplevel(self.r)
-        w.title("Câmera Intelbras")
+        w.title("Configurar câmera" if cam else "Adicionar câmera")
         w.configure(bg=CARD)
         w.grab_set()
-        entries = []
-        for i, (name, value) in enumerate(
-            zip(
-                [
-                    "Nome",
-                    "IP ou host:porta",
-                    "Usuário",
-                    "Senha",
-                    "Canal DVR",
-                    "Fluxo (0 principal, 1 extra)",
-                ],
-                [cam.name if cam else "", "", "", "", "1", "0"],
-            )
-        ):
-            ttk.Label(w, text=name).grid(row=i, column=0, padx=12, pady=8, sticky="w")
-            e = ttk.Entry(w, width=30, show="*" if i == 3 else "")
-            e.insert(0, value)
-            e.grid(row=i, column=1, padx=12)
-            entries.append(e)
+        box = ttk.Frame(w, padding=16)
+        box.pack(fill="both", expand=True)
+        box.columnconfigure(1, weight=1)
         id = cam.id if cam else uuid.uuid4().hex
+        original = ""
+        mode = INTEL
+        if cam:
+            try:
+                mode, original = decode(keyring.get_password("PlacaMaster", id) or "")
+            except Exception:
+                messagebox.showwarning(
+                    "Conexão",
+                    "Não foi possível recuperar a configuração. Preencha novamente para substituir.",
+                    parent=w,
+                )
+
+        def field(parent, i, label, value="", hidden=False):
+            ttk.Label(parent, text=label).grid(
+                row=i, column=0, pady=7, padx=(0, 12), sticky="w"
+            )
+            e = ttk.Entry(parent, width=38, show="*" if hidden else "")
+            e.insert(0, value)
+            e.grid(row=i, column=1, sticky="ew")
+            return e
+
+        name = field(box, 0, "Nome", cam.name if cam else "")
+        ttk.Label(box, text="Fonte").grid(row=1, column=0, sticky="w", pady=7)
+        combo = ttk.Combobox(box, values=KINDS, state="readonly", width=36)
+        combo.set(mode)
+        combo.grid(row=1, column=1, sticky="ew")
+        body = ttk.Frame(box)
+        body.grid(row=2, columnspan=2, sticky="ew", pady=7)
+        body.columnconfigure(1, weight=1)
+        entries = []
+        choices = []
+        picker = None
+
+        def render(*_):
+            nonlocal picker, choices
+            for child in body.winfo_children():
+                child.destroy()
+            entries.clear()
+            kind = combo.get()
+            if kind == INTEL:
+                values = (
+                    intel_fields(original)
+                    if mode == INTEL and original
+                    else ["", "", "", "1", "0"]
+                )
+                for i, (label, v) in enumerate(
+                    zip(
+                        [
+                            "IP ou host:porta",
+                            "Usuário",
+                            "Senha",
+                            "Canal DVR",
+                            "Fluxo (0 ou 1)",
+                        ],
+                        values,
+                    )
+                ):
+                    entries.append(field(body, i, label, v, i == 2))
+            elif kind == RTSP:
+                entry = field(
+                    body, 0, "URL RTSP", original if mode == RTSP else "", True
+                )
+                entries.append(entry)
+                controls = ttk.Frame(body)
+                controls.grid(row=1, column=1, sticky="w")
+
+                def paste():
+                    try:
+                        value = w.clipboard_get().strip()
+                    except tk.TclError:
+                        return
+                    entry.delete(0, "end")
+                    entry.insert(0, value)
+
+                def show():
+                    entry.config(show="" if entry.cget("show") else "*")
+                    toggle.config(text="Mostrar" if entry.cget("show") else "Ocultar")
+
+                ttk.Button(controls, text="Colar", command=paste).pack(side="left")
+                toggle = ttk.Button(controls, text="Mostrar", command=show)
+                toggle.pack(side="left", padx=5)
+                ttk.Label(
+                    body,
+                    text="Use o endereço completo exibido pelo app do celular.",
+                    wraplength=395,
+                ).grid(row=2, columnspan=2, sticky="w", pady=9)
+            else:
+                ttk.Label(body, text="Dispositivo").grid(
+                    row=0, column=0, sticky="w", padx=(0, 12)
+                )
+                picker = ttk.Combobox(body, state="readonly", width=36)
+                picker.grid(row=0, column=1, sticky="ew")
+
+                def reload():
+                    nonlocal choices
+                    try:
+                        choices = [
+                            d for d in devices() if d.continuity == (kind == IPHONE)
+                        ]
+                    except Exception:
+                        choices = []
+                    picker.configure(
+                        values=[f"{d.index+1} · {d.name}" for d in choices]
+                    )
+                    picker.set(
+                        "Nenhum dispositivo encontrado"
+                        if not choices
+                        else "Selecione a câmera"
+                    )
+                    for i, d in enumerate(choices):
+                        if d.uid == original or (len(choices) == 1 and not cam):
+                            picker.current(i)
+
+                ttk.Button(body, text="Atualizar lista", command=reload).grid(
+                    row=1, column=1, sticky="w", pady=6
+                )
+                hint = (
+                    "Aproxime o iPhone do Mac e ative a Câmera de Continuidade."
+                    if kind == IPHONE
+                    else "Conecte a webcam e permita acesso à câmera no sistema."
+                )
+                ttk.Label(body, text=hint, wraplength=390).grid(
+                    row=2, columnspan=2, sticky="w"
+                )
+                reload()
+
+        combo.bind("<<ComboboxSelected>>", render)
+        render()
 
         def finish():
             if cam:
@@ -293,25 +409,18 @@ class App:
                 finish()
 
         def save():
-            import re
-
-            n, h, u, p, ch, s = [e.get() for e in entries]
-            if not (
-                n.strip()
-                and re.fullmatch(r"[a-zA-Z0-9.-]+(:[0-9]{1,5})?", h)
-                and u
-                and p
-                and ch.isdecimal()
-                and int(ch) > 0
-                and s in ("0", "1")
-            ):
-                return messagebox.showerror(
-                    "Dados inválidos",
-                    "Preencha todos os campos. Exemplo de IP 192.168.1.20:554",
-                    parent=w,
-                )
+            n = name.get().strip()
             try:
-                keyring.set_password("PlacaMaster", id, url(h, u, p, ch, s))
+                if not n:
+                    raise ValueError("Informe um nome para a câmera.")
+                uid = None
+                if combo.get() in (USB, IPHONE) and picker.current() >= 0:
+                    uid = choices[picker.current()].uid
+                source = encode(combo.get(), [e.get() for e in entries], uid)
+            except ValueError as exc:
+                return messagebox.showerror("Confira os dados", str(exc), parent=w)
+            try:
+                keyring.set_password("PlacaMaster", id, source)
             except Exception:
                 return messagebox.showerror(
                     "Credenciais", "Falha ao salvar no cofre do sistema.", parent=w
@@ -321,8 +430,13 @@ class App:
             finish()
 
         if cam:
-            ttk.Button(w, text="Remover", command=remove).grid(row=6, column=0)
-        ttk.Button(w, text="Salvar", command=save).grid(row=6, column=1, pady=12)
+            ttk.Button(box, text="Remover", command=remove).grid(
+                row=3, column=0, sticky="w"
+            )
+        ttk.Button(box, text="Salvar", command=save).grid(
+            row=3, column=1, sticky="e", pady=(8, 0)
+        )
+        name.focus_set()
 
     def grid(self, focus):
         self.focus = focus
@@ -850,6 +964,13 @@ if __name__ == "__main__":
 
             assert platform.machine() == "arm64"
             assert cv2.videoio_registry.hasBackend(cv2.CAP_FFMPEG)
+            import AVFoundation as av
+
+            assert av.AVCaptureDevice
+        else:
+            from cv2_enumerate_cameras import enumerate_cameras
+
+            assert callable(enumerate_cameras)
 
         assert keyring.get_keyring().priority > 0
         import tempfile
