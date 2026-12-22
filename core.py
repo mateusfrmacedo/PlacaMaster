@@ -10,16 +10,45 @@ def url(host, user, password, channel, stream):
     return f"rtsp://{quote(user,safe='')}:{quote(password,safe='')}@{host}/cam/realmonitor?channel={channel}&subtype={stream}"
 
 
-def read_plate(ocr, limit):
+def read_plate(ocr):
     if not ocr or not ocr.confidence:
         return
     plate = re.sub(r"[- ]", "", ocr.text.upper())
     c = ocr.confidence
-    if not plate:
+    if not plate or (isinstance(c, list) and (len(c) < 7 or min(c[:7]) < 0.75)):
         return
     score = statistics.mean(c[: len(plate)]) if isinstance(c, list) else float(c)
-    if score >= limit / 100 and re.fullmatch("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}", plate):
+    if score >= 0.90 and re.fullmatch("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}", plate):
         return plate, score
+
+
+class Visits:
+    """Confirm on distinct frames and merge sightings across cameras."""
+
+    def __init__(self):
+        self.pending = {}
+        self.active = {}
+
+    def accept(self, cam, stamp, plate):
+        key = cam, plate
+        if plate in self.active and (stamp - self.active[plate]).total_seconds() < 300:
+            self.active[plate] = max(stamp, self.active[plate])
+            return False
+        previous = self.pending.get(key)
+        if previous is None or (stamp - previous).total_seconds() > 8:
+            self.pending[key] = stamp
+            return False
+        if stamp <= previous:
+            return False
+        self.pending.pop(key)
+        self.active[plate] = stamp
+        return True
+
+    def expire(self, now):
+        for group, seconds in ((self.active, 300), (self.pending, 8)):
+            for key in list(group):
+                if (now - group[key]).total_seconds() > seconds:
+                    del group[key]
 
 
 def details(data):
@@ -65,7 +94,9 @@ class History:
  CREATE INDEX IF NOT EXISTS dates ON events(stamp);
  CREATE INDEX IF NOT EXISTS plates ON events(plate,stamp);
  CREATE TABLE IF NOT EXISTS cams(id TEXT PRIMARY KEY,name TEXT);
- CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v INTEGER);""")
+ CREATE TABLE IF NOT EXISTS owners(plate TEXT PRIMARY KEY,name TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS fuel(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE);
+ PRAGMA foreign_keys=ON;""")
 
     def add(self, when, cam, plate, score):
         with self.db:
@@ -81,10 +112,47 @@ class History:
                 ((datetime.now() - timedelta(days=100)).isoformat(" "),),
             )
 
-    def rows(self, term="", limit=-1):
-        for i, t, c, p, s, j in self.db.execute(
-            "SELECT * FROM events WHERE plate LIKE ? ORDER BY id DESC LIMIT ?",
-            ("%" + term + "%", limit),
+    def owner(self, plate, name):
+        with self.db:
+            if name.strip():
+                self.db.execute(
+                    "REPLACE INTO owners VALUES(?,?)", (plate, name.strip())
+                )
+            else:
+                self.db.execute("DELETE FROM owners WHERE plate=?", (plate,))
+
+    def refuel(self, event, yes):
+        with self.db:
+            self.db.execute(
+                (
+                    "INSERT OR IGNORE INTO fuel VALUES(?)"
+                    if yes
+                    else "DELETE FROM fuel WHERE event=?"
+                ),
+                (event,),
+            )
+
+    def query(self, term="", period=""):
+        sql = """ FROM events e LEFT JOIN owners o USING(plate)
+            LEFT JOIN fuel f ON e.id=f.event WHERE stamp>=? AND stamp<? """
+        args = [period, period + "~"]
+        if term:
+            self.db.create_function("fold", 1, lambda x: (x or "").casefold())
+            sql += " AND (instr(plate,?) OR instr(fold(name),?))"
+            args.extend([term.upper().replace("-", "") or term, term.casefold()])
+        return sql, args
+
+    def counts(self, term="", period=""):
+        sql, args = self.query(term, period)
+        return self.db.execute("SELECT count(*),count(f.event)" + sql, args).fetchone()
+
+    def rows(self, term="", limit=-1, period="", offset=0):
+        sql, args = self.query(term, period)
+        for i, t, c, p, s, j, name, fuel in self.db.execute(
+            "SELECT e.*,coalesce(name,''),f.event"
+            + sql
+            + " ORDER BY stamp DESC,id DESC LIMIT ? OFFSET ?",
+            args + [limit, offset],
         ):
             yield [
                 i,
@@ -92,19 +160,30 @@ class History:
                 c,
                 p,
                 s,
+                name,
+                "Sim" if fuel else "Não confirmado",
                 *(json.loads(j) if j else [""] * 7),
             ]
 
-    def export(self, path, term=""):
+    def export(self, path, term="", period=""):
         w = Workbook(write_only=True)
-        for n, (_, t, c, p, s, *info) in enumerate(self.rows(term)):
+        for n, (_, t, c, p, s, *info) in enumerate(self.rows(term, period=period)):
             if n % 1000000 == 0:
                 sheet = w.create_sheet("Passagens " + str(n // 1000000 + 1))
                 sheet.freeze_panes = "A2"
-                for col in "ABCDEFGHIJKL":
+                for col in "ABCDEFGHIJKLMN":
                     sheet.column_dimensions[col].width = 24
                 sheet.append(
-                    ["Data", "Hora", "Câmera", "Placa", "Confiança (%)", *FIELDS]
+                    [
+                        "Data",
+                        "Hora",
+                        "Câmera",
+                        "Placa",
+                        "Confiança (%)",
+                        "Proprietário",
+                        "Abastecimento",
+                        *FIELDS,
+                    ]
                 )
             sheet.append(
                 [

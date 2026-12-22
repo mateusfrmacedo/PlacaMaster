@@ -18,6 +18,9 @@ if "--test" in sys.argv and getattr(sys, "frozen", False):
 
     sys.excepthook = report
 from pathlib import Path
+from badges import badge
+from core import Visits
+from tkinter import simpledialog
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import cv2, keyring
@@ -100,7 +103,9 @@ class App:
         )
         style.configure("TButton", padding=8, background="#263950")
         style.map("TButton", background=[("active", "#365879")])
-        style.configure("Treeview", rowheight=34)
+        style.configure(
+            "Treeview", rowheight=52, background=BG, fieldbackground=BG, foreground=TEXT
+        )
         style.configure("Treeview.Heading", background=CARD, foreground=MINT)
         style.map("Treeview", background=[("selected", "#26506a")])
         ROOT.mkdir(exist_ok=True)
@@ -110,7 +115,15 @@ class App:
         self.cams = {
             i: Camera(i, n) for i, n in self.h.db.execute("SELECT * FROM cams")
         }
-        self.limit = dict(self.h.db.execute("SELECT * FROM settings")).get("limit", 90)
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", BG)],
+            foreground=[("readonly", TEXT)],
+        )
+        style.configure("Treeview.Heading", padding=4)
+        self.page = 0
+        self.period = ""
+        self.day = datetime.now().date()
         self.focus = None
         bar = tk.Frame(r, bg=BG)
         bar.pack(fill="x", padx=14, pady=14)
@@ -126,48 +139,63 @@ class App:
         button(bar, "+ Câmera", self.setup)
         button(bar, "Grade", lambda: self.grid(None))
         button(bar, "Excel", self.export)
-        var = tk.StringVar(value=str(self.limit))
-        box = ttk.Combobox(
-            bar,
-            textvariable=var,
-            values=list(range(80, 101)),
-            width=4,
-            state="readonly",
-        )
-        box.pack(side="right", padx=6)
-
-        def change(e):
-            self.limit = int(var.get())
-            with self.h.db:
-                self.h.db.execute(
-                    "REPLACE INTO settings VALUES('limit',?)", (self.limit,)
-                )
-
-        box.bind("<<ComboboxSelected>>", change)
-        tk.Label(bar, text="Confiança mínima (%)", bg=BG, fg=TEXT).pack(side="right")
-        side = ttk.Frame(r, padding=12)
+        side = ttk.Frame(r, padding=12, width=428)
         side.pack(side="right", fill="y", padx=(0, 14), pady=(0, 14))
-        ttk.Label(side, text="Passagens", font=("Segoe UI", 15, "bold")).pack(
-            anchor="w"
+        side.pack_propagate(False)
+        top = ttk.Frame(side)
+        top.pack(fill="x")
+        ttk.Label(top, text="Passagens", font=("Segoe UI", 15, "bold")).pack(
+            side="left"
         )
+        self.range = ttk.Combobox(
+            top,
+            state="readonly",
+            values=["Hoje", "Este mês", "Dia…", "Mês…", "Histórico"],
+            width=11,
+        )
+        self.range.current(0)
+        self.range.pack(side="right")
+        self.range.bind("<<ComboboxSelected>>", self.choose)
+        self.period = self.day.isoformat()
+        self.range_index = 0
+        ttk.Label(side, text="Placa ou proprietário").pack(anchor="w", pady=(10, 3))
         self.search = ttk.Entry(side)
-        self.search.pack(fill="x", pady=7)
-        self.search.bind("<KeyRelease>", lambda e: self.refresh())
-        self.note = ttk.Label(side)
-        self.note.pack(anchor="w")
-        self.tree = ttk.Treeview(
-            side,
-            columns=("Placa", "Data e hora", "%", "Câmera"),
-            show="headings",
-            selectmode="browse",
+        self.search.pack(fill="x")
+        self.search.bind("<KeyRelease>", self.reset)
+        self.note = ttk.Label(side, foreground=MINT)
+        self.note.pack(anchor="w", pady=8)
+        self.info = ttk.Label(side, wraplength=392)
+        self.info.pack(side="bottom", anchor="w")
+        controls = ttk.Frame(side)
+        controls.pack(side="bottom", fill="x", pady=6)
+        self.owner_btn = ttk.Button(controls, text="Proprietário", command=self.owner)
+        self.owner_btn.pack(side="left")
+        self.fuel_btn = ttk.Button(controls, text="Abasteceu", command=self.fuel)
+        self.fuel_btn.pack(side="left", padx=4)
+        self.next = ttk.Button(
+            controls, text="›", width=2, command=lambda: self.flip(1)
         )
-        for k, w in zip(self.tree["columns"], [83, 124, 53, 102]):
+        self.prev = ttk.Button(
+            controls, text="‹", width=2, command=lambda: self.flip(-1)
+        )
+        for btn in (self.next, self.prev):
+            btn.pack(side="right", padx=1)
+        area = ttk.Frame(side)
+        area.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(
+            area, columns=("Veículo", "Horário"), selectmode="browse"
+        )
+        self.tree.heading("#0", text="Placa")
+        self.tree.column("#0", width=146, minwidth=146, stretch=False)
+        for k, w in zip(self.tree["columns"], [116, 110]):
             self.tree.heading(k, text=k)
             self.tree.column(k, width=w, anchor="center")
-        self.tree.pack(fill="both", expand=True, pady=8)
+        scroll = ttk.Scrollbar(area, command=self.tree.yview)
+        scroll.pack(side="right", fill="y")
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self.detail)
-        self.info = ttk.Label(side, wraplength=345, justify="left")
-        self.info.pack(anchor="w")
+        self.tree.bind("<Double-Button-1>", self.filter_plate)
         self.wall = tk.Frame(r, bg=BG)
         self.wall.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         r.bind("<Escape>", lambda e: self.grid(None))
@@ -295,6 +323,11 @@ class App:
             self.tiles[c] = (title, v)
 
     def tick(self):
+        if self.day != datetime.now().date():
+            self.day = datetime.now().date()
+            if self.range_index in (0, 1):
+                self.choose()
+
         while not self.q.empty():
             k, msg = self.q.get()
             if k == "refresh":
@@ -326,7 +359,13 @@ class App:
     def analyze(self):
         hist = History(DB)
         last = {}
-        seen = {}
+        visits = Visits()
+        visits.active = {
+            p: datetime.fromisoformat(t)
+            for p, t in hist.db.execute(
+                "SELECT plate,max(stamp) FROM events WHERE stamp>=datetime('now','localtime','-5 minutes') GROUP BY plate"
+            )
+        }
         while True:
             try:
                 from fast_alpr import ALPR
@@ -345,15 +384,11 @@ class App:
                 last[c] = f[0]
                 try:
                     for result in model.predict(f[1]):
-                        pair = read_plate(result.ocr, self.limit)
+                        pair = read_plate(result.ocr)
                         if not pair or not c.running:
                             continue
                         p, s = pair
-                        key = c.id, p
-                        now = time.monotonic()
-                        previous = seen.get(key, -100)
-                        seen[key] = now
-                        if now - previous < 30:
+                        if not visits.accept(c.id, f[0], p):
                             continue
                         hist.add(f[0], c.name, p, s)
                         self.q.put(("refresh", ""))
@@ -364,8 +399,7 @@ class App:
                     self.q.put(("status", "Erro de leitura ou gravação"))
                     time.sleep(1)
             time.sleep(0.06)
-            now = time.monotonic()
-            seen = {k: v for k, v in seen.items() if now - v < 30}
+            visits.expire(datetime.now())
 
     def enrich(self):
         db = History(DB).db
@@ -396,23 +430,93 @@ class App:
                 failed[p] = time.monotonic() + 3600
                 self.q.put(("api", "Erro na consulta de " + p))
 
-    def term(self):
-        return self.search.get().strip().upper().replace("-", "")
+    def choose(self, event=None):
+        idx = self.range.current()
+        if idx in (2, 3):
+            fmt = "%d/%m/%Y" if idx == 2 else "%m/%Y"
+            v = simpledialog.askstring(
+                "Período",
+                "Dia (DD/MM/AAAA)" if idx == 2 else "Mês (MM/AAAA)",
+                initialvalue=datetime.now().strftime(fmt),
+                parent=self.r,
+            )
+            try:
+                self.period = datetime.strptime(v or "", fmt).strftime(
+                    "%Y-%m-%d" if idx == 2 else "%Y-%m"
+                )
+            except ValueError:
+                self.range.current(self.range_index)
+                if v:
+                    messagebox.showerror("Período", "Data inválida")
+                return
+        else:
+            self.period = {0: self.day.isoformat(), 1: self.day.isoformat()[:7], 4: ""}[
+                idx
+            ]
+        self.range_index = idx
+        self.reset()
+
+    def reset(self, *args):
+        self.page = 0
+        self.refresh()
+        self.tree.yview_moveto(0)
+
+    def flip(self, n):
+        self.page += n
+        self.refresh()
+        self.tree.yview_moveto(0)
+
+    def filter_plate(self, event):
+        key = self.tree.identify_row(event.y)
+        if key in self.data:
+            self.search.delete(0, "end")
+            self.search.insert(0, self.data[key][0])
+            self.reset()
+
+    def owner(self):
+        p, name, *_ = self.data[self.tree.focus()]
+        value = simpledialog.askstring(
+            p, "Proprietário", initialvalue=name, parent=self.r
+        )
+        if value is not None:
+            self.h.owner(p, value)
+            self.refresh()
+
+    def fuel(self):
+        key = self.tree.focus()
+        self.h.refuel(int(key), self.data[key][2] != "Sim")
+        self.refresh()
 
     def refresh(self):
         old = self.tree.focus()
+        term = self.search.get().strip()
+        total, fuel = self.h.counts(term, self.period)
+        self.page = min(self.page, max(0, (total - 1) // 100))
+        self.prev.config(state="normal" if self.page else "disabled")
+        self.next.config(
+            state="normal" if total > (self.page + 1) * 100 else "disabled"
+        )
         self.tree.delete(*self.tree.get_children())
         self.data = {}
-        for i, t, c, p, s, *info in self.h.rows(self.term(), 500):
-            self.data[str(i)] = info
+        self.images = {}
+        for i, t, c, p, s, name, yes, *info in self.h.rows(
+            term, 100, self.period, self.page * 100
+        ):
+            self.data[str(i)] = (p, name, yes, c, info)
+            self.images[p] = badge(p)
             self.tree.insert(
                 "",
                 "end",
                 iid=str(i),
-                values=(p, t.strftime("%d/%m %H:%M:%S"), f"{s*100:.1f}", c),
+                image=self.images[p],
+                values=(
+                    (name or c)[:19] + (" ✓" if yes == "Sim" else ""),
+                    t.strftime("%d/%m  %H:%M"),
+                ),
             )
+        label = "/".join(reversed(self.period.split("-"))) or "Tudo"
         self.note.config(
-            text=f"Filtrar por placa acima  •  {len(self.data)} de até 500 recentes"
+            text=f"{label}    •    Passagens  {total}    •    Abastecimentos  {fuel}"
         )
         if self.data:
             key = old if old in self.data else next(iter(self.data))
@@ -421,18 +525,19 @@ class App:
         self.detail()
 
     def detail(self, *args):
-        info = self.data.get(self.tree.focus(), [])
-        self.info.config(
-            text="  •  ".join(k + " " + v for k, v in zip(FIELDS, info) if v)
-            or (
-                "Sem dados veiculares"
-                if os.getenv("API_PLACAS_TOKEN")
-                else "Consulta veicular desativada"
-            )
-        )
+        item = self.data.get(self.tree.focus())
+        for btn in (self.owner_btn, self.fuel_btn):
+            btn.config(state="normal" if item else "disabled")
+        if not item:
+            self.info.config(text="Sem passagens")
+            return
+        p, name, yes, c, info = item
+        self.fuel_btn.config(text="Desmarcar" if yes == "Sim" else "Abasteceu")
+        self.info.config(text="  •  ".join(x for x in [p, name, c, *info] if x))
 
     def export(self):
-        term = self.term()
+        term = self.search.get().strip()
+        period = self.period
         path = filedialog.asksaveasfilename(
             defaultextension=".xlsx", initialfile="Passagens.xlsx"
         )
@@ -441,7 +546,7 @@ class App:
 
         def run():
             try:
-                History(DB).export(path, term)
+                History(DB).export(path, term, period)
             except Exception:
                 self.q.put(
                     (
@@ -473,6 +578,10 @@ if __name__ == "__main__":
             ui.cams = {i: Camera(i, str(i)) for i in range(12)}
             for cam in ui.cams.values():
                 cam.frame = (datetime.now(), np.zeros((90, 160, 3), dtype=np.uint8))
+            for plate in ("ABC1234", "ABC1D23"):
+                ui.h.add(datetime.now(), "Entrada", plate, 0.98)
+            ui.refresh()
+            assert len(ui.images) == 2
             ui.grid(None)
             r.update()
             ui.tick()
