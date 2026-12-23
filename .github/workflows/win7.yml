@@ -1,0 +1,44 @@
+name: Windows 7 SP1 x64
+on:
+  push:
+    branches: [windows7]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  win7:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8.10'
+          architecture: x64
+      - run: python win7/prepare.py
+      - run: python -m pip install -r win7/requirements.txt
+      - name: Testes de compatibilidade
+        working-directory: legacy-build
+        run: python -m unittest test_core test_zoom test_cameras test_api test_interface
+      - name: Empacotar
+        working-directory: legacy-build
+        run: |
+          pyinstaller --noconfirm --windowed --icon assets/PlacaMaster.ico --add-data "assets;assets" --add-data "models;models" --add-data "placa-antiga.png;." --add-data "placa-mercosul.png;." --name PlacaMaster-Win7-x64 --collect-binaries onnxruntime --collect-binaries cv2 --hidden-import keyring.backends.Windows app.py
+          if ($LASTEXITCODE) { exit 1 }
+          python ../win7/check.py
+      - name: Instalar e testar
+        working-directory: legacy-build
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process .\PlacaMaster-Win7-x64-Setup.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode) { throw 'Falha na instalação' }
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\PlacaMaster-Win7-x64\PlacaMaster-Win7-x64.exe" -ArgumentList '--test' -PassThru
+          if (!$p.WaitForExit(150000) -or $p.ExitCode -ne 0) { if (Test-Path smoke-error.txt) { Get-Content smoke-error.txt }; throw 'Teste falhou' }
+          Compress-Archive dist/PlacaMaster-Win7-x64 PlacaMaster-Win7-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlacaMaster-Win7
+          path: |
+            legacy-build/PlacaMaster-Win7-x64-Setup.exe
+            legacy-build/PlacaMaster-Win7-x64.zip
