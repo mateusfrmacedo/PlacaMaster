@@ -4,6 +4,16 @@ Monitor para Windows x64 e macOS Apple Silicon com Intelbras, RTSP personalizado
 
 [**Baixar para Mac com Apple Silicon**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Apple-Silicon.dmg) · [**Baixar instalador para Windows x64**](https://github.com/mateusfrmacedo/PlacaMaster/releases/latest/download/PlacaMaster-Setup.exe) · [Versões e ZIP portátil](https://github.com/mateusfrmacedo/PlacaMaster/releases)
 
+### Windows 7 SP1 de 64 bits
+
+[Instalador Win7](https://github.com/mateusfrmacedo/PlacaMaster/releases/download/win7-0.11.0/PlacaMaster-Win7-x64-Setup.exe) · [ZIP portátil Win7](https://github.com/mateusfrmacedo/PlacaMaster/releases/download/win7-0.11.0/PlacaMaster-Win7-x64.zip)
+
+Esta edição experimental evita o erro de inicialização referente a `api-ms-win-core-path-l1-1-0.dll`. Confira **Win + Pause → Tipo de sistema** e o Service Pack. Instale e abra **PlacaMaster-Win7-x64**. O atalho antigo abre a edição moderna. Para usar o ZIP, extraia a pasta inteira. Não execute as duas edições ao mesmo tempo, pois compartilham o banco e o cofre local.
+
+A compilação usa Python 3.8, Qt 5 e ONNX Runtime com os dois modelos padrão do FastALPR. O código de inferência adaptado está em [win7/engine.py](win7/engine.py). O [fluxo de compilação](.github/workflows/win7.yml) cria uma cópia temporária do código, verifica os modelos e examina as dependências dos binários. O instalador foi testado no Windows Server 2022. A execução no Windows 7 real ainda precisa ser confirmada. Esta edição requer 64 bits e não instala atualizações da edição moderna.
+
+O [Windows 7 está fora de suporte](https://learn.microsoft.com/en-us/lifecycle/products/windows-7). Use o SP1 com as atualizações disponíveis e mantenha a rede das câmeras isolada. Não baixe DLLs avulsas.
+
 ![Grade de câmeras e placas brasileiras](docs/grade.png)
 
 Capturas da interface PySide6 no macOS com cenas geradas por IA e registros fictícios. As placas dos cartões são exemplos independentes das imagens. A aparência pode variar no Windows.
