@@ -270,6 +270,8 @@ class App(QWidget):
         self.fipe.triggered.connect(self.vehicle)
         self.options.addSeparator()
         self.options.addAction("Excluir chave da API Placas…", self.forget_token)
+        self.options.addSeparator()
+        self.options.addAction("creating by mateus").setEnabled(False)
         self.refresh_icons()
         self.list.currentItemChanged.connect(self.details)
         self.list.itemDoubleClicked.connect(

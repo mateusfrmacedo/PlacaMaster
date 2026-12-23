@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QDateEdit,
 )
 import cameras as cam
+import discovery
 from theme import label, button, layout, pixframe, icon
 from core import FIELDS
 from badges import badge
@@ -44,6 +45,9 @@ class CameraDialog(QDialog):
         self.name.setPlaceholderText("Ex. Entrada")
         self.kind = QComboBox()
         self.kind.addItems(cam.KINDS)
+        self.scan_results = queue.Queue()
+        self.scan_timer = QTimer(self, interval=100)
+        self.scan_timer.timeout.connect(self.scan_done)
         self.form = QFormLayout()
         self.form.setSpacing(10)
         self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
@@ -90,6 +94,24 @@ class CameraDialog(QDialog):
         kind = self.kind.currentText()
         value = self.initial[1] if self.initial[0] == kind else ""
         if kind == cam.INTEL:
+            self.scan = button(
+                "search",
+                "Buscar câmeras e DVRs ONVIF",
+                self.scan_network,
+                "Buscar na rede",
+                "secondary",
+            )
+            self.found = QComboBox()
+            self.found.setPlaceholderText("Selecionar dispositivo")
+            self.found.setMinimumContentsLength(16)
+            self.found.setSizeAdjustPolicy(
+                QComboBox.AdjustToMinimumContentsLengthWithIcon
+            )
+            self.found.setEnabled(False)
+            self.found.activated.connect(self.select_device)
+            self.form.addRow(self.scan, self.found)
+            if self.scan_timer.isActive():
+                self.scan.setEnabled(False)
             values = cam.intel_fields(value) if value else ["", "", "", "1", "0"]
             for name, default in zip(
                 ["IP ou host:porta", "Usuário", "Senha", "Canal DVR", "Fluxo"], values
@@ -158,6 +180,59 @@ class CameraDialog(QDialog):
             )
             self.reload()
         QTimer.singleShot(0, self.adjustSize)
+
+    def scan_network(self):
+        self.scan.setEnabled(False)
+        self.found.clear()
+        self.found.setEnabled(False)
+        self.message("Procurando câmeras e DVRs ONVIF na rede local…")
+        self.scan_timer.start()
+        results = self.scan_results
+
+        def run():
+            try:
+                results.put(discovery.discover())
+            except OSError:
+                results.put(None)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def scan_done(self):
+        if self.scan_results.empty():
+            return
+        self.scan_timer.stop()
+        rows = self.scan_results.get()
+        if self.kind.currentText() != cam.INTEL:
+            return
+        self.scan.setEnabled(True)
+        if rows is None:
+            return self.message(
+                "Falha na busca. Confira a rede e as permissões do aplicativo."
+            )
+        if not rows:
+            return self.message(
+                "Nenhuma câmera encontrada. Confira se o ONVIF está ativo ou informe o IP manualmente."
+            )
+        for ip, name in rows:
+            self.found.addItem(ip + " · " + name, ip)
+        self.found.setCurrentIndex(-1)
+        self.found.setEnabled(True)
+        self.message(
+            f"Dispositivos encontrados: {len(rows)}. Selecione o endereço da câmera ou do DVR."
+        )
+
+    def select_device(self, index):
+        ip = self.found.itemData(index)
+        if not ip:
+            return
+        if self.fields[0].text().strip().split(":")[0] != ip:
+            self.fields[1].clear()
+            self.fields[2].clear()
+        self.fields[0].setText(ip)
+        self.fields[1].setFocus()
+        self.message(
+            "Confira o IP, informe o acesso e teste a conexão antes de salvar."
+        )
 
     def reload(self):
         self.picker.clear()

@@ -235,3 +235,28 @@ class Interface(unittest.TestCase):
             alerts.deliver(jobs, queue.Queue())
             self.assertEqual(send.call_count, 2)
             self.assertIn("indisponível", send.call_args.args[2])
+
+    def test_network_camera(self):
+        import discovery
+        from xml.etree import ElementTree
+
+        ElementTree.fromstring(discovery.probe("abc"))
+        data = b"<Envelope><RelatesTo>abc</RelatesTo><ProbeMatch><Scopes>onvif://www.onvif.org/name/DVR_Pista</Scopes></ProbeMatch></Envelope>"
+        self.assertEqual(discovery.parse(data, "abc"), "DVR Pista")
+        self.assertIsNone(discovery.parse(data, "other"))
+        self.assertIsNone(discovery.parse(b"broken", "abc"))
+        d = app.CameraDialog(self.ui)
+        d.fields[2].setText("anterior")
+        d.scan_results.put([("192.168.1.20", "DVR")])
+        d.scan_done()
+        d.select_device(0)
+        self.assertEqual(d.fields[0].text(), "192.168.1.20")
+        self.assertFalse(d.fields[2].text())
+        d.close()
+        with patch.object(
+            app.keyring,
+            "get_password",
+            return_value="rtsp://user:dummy@192.168.1.21/cam/realmonitor?channel=1&subtype=0",
+        ):
+            edit = app.CameraDialog(self.ui, app.Camera("1", "Pista"))
+            edit.close()

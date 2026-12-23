@@ -10,6 +10,15 @@ Capturas da interface PySide6 no macOS com cenas geradas por IA e registros fict
 
 Passe o ponteiro sobre o vídeo para revelar os controles. Na barra superior, abra **Configurações** (engrenagem) para verificar atualizações ou exportar as passagens filtradas para Excel. Use o sino para silenciar os avisos comuns. O botão ao lado do sino oculta o histórico sem interromper as leituras.
 
+## Buscar câmeras na rede
+
+1. Conecte o computador à mesma rede local das câmeras ou do DVR. No Windows, permita o acesso do aplicativo à rede privada do posto caso o sistema solicite.
+2. Abra **+ Câmera → Intelbras → Buscar na rede**. Aguarde cerca de quatro segundos e selecione um dispositivo na lista.
+3. Confira o IP e a porta RTSP (normalmente 554). Digite o usuário e a senha de visualização. Se o DVR aparecer uma vez, repita o cadastro para cada canal, mudando o número e o nome da câmera.
+4. Use **Testar conexão** e confira a imagem antes de salvar. A descoberta não envia credenciais. Ao selecionar um IP diferente, o formulário limpa os dados de acesso anteriores.
+
+A busca usa ONVIF via WS-Discovery na interface IPv4 padrão. Dispositivos com descoberta desativada, em redes isoladas ou atrás de um DVR podem não aparecer. Confira a configuração ONVIF e o RTSP no equipamento. Se necessário, informe o IP manualmente. Para servidores RTSP sem ONVIF, use **RTSP personalizado**. O resultado da descoberta não garante compatibilidade com a URL Intelbras.
+
 ## Alertas de placas e Telegram
 
 Abra **Configurações → Alertas de placas e Telegram**. Digite uma placa brasileira por linha ou use o botão **+** com a placa selecionada no histórico. Salve a lista. Para remover um alerta, apague a linha e salve novamente.
